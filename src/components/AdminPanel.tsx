@@ -20,6 +20,9 @@ export interface UserProfile {
   createdAt?: string;
   updatedAt?: string;
   email?: string;
+  googleUid?: string;
+  photoURL?: string;
+  authProvider?: 'manual' | 'google';
   displayName?: string;
   referralCode?: string;
 }
@@ -218,7 +221,7 @@ export default function AdminPanel({ onBackToCasino }: AdminPanelProps) {
           const docId = docSnap.id;
           const userObj: UserProfile = {
             id: docId,
-            cpf: d.cpf || (docId.startsWith('tel_') ? '' : docId),
+            cpf: d.cpf || (docId.startsWith('tel_') || docId.startsWith('google_') ? '' : docId),
             name: d.name || d.displayName || 'Jogador FuturoBet',
             phone: d.phone || (docId.startsWith('tel_') ? docId.replace('tel_', '') : ''),
             passwordHash: d.passwordHash || '',
@@ -227,6 +230,9 @@ export default function AdminPanel({ onBackToCasino }: AdminPanelProps) {
             createdAt: d.createdAt || '',
             updatedAt: d.updatedAt || '',
             email: d.email || '',
+            googleUid: d.googleUid || '',
+            photoURL: d.photoURL || '',
+            authProvider: d.authProvider || (d.googleUid || docId.startsWith('google_') ? 'google' : 'manual'),
             referralCode: d.referralCode || '',
           };
           map.set(docId, userObj);
@@ -318,7 +324,7 @@ export default function AdminPanel({ onBackToCasino }: AdminPanelProps) {
             const docId = docSnap.id;
             const userObj: UserProfile = {
               id: docId,
-              cpf: d.cpf || (docId.startsWith('tel_') ? '' : docId),
+              cpf: d.cpf || (docId.startsWith('tel_') || docId.startsWith('google_') ? '' : docId),
               name: d.name || d.displayName || 'Jogador FuturoBet',
               phone: d.phone || (docId.startsWith('tel_') ? docId.replace('tel_', '') : ''),
               passwordHash: d.passwordHash || '',
@@ -327,6 +333,9 @@ export default function AdminPanel({ onBackToCasino }: AdminPanelProps) {
               createdAt: d.createdAt || '',
               updatedAt: d.updatedAt || '',
               email: d.email || '',
+              googleUid: d.googleUid || '',
+              photoURL: d.photoURL || '',
+              authProvider: d.authProvider || (d.googleUid || docId.startsWith('google_') ? 'google' : 'manual'),
               referralCode: d.referralCode || '',
             };
             map.set(docId, { ...map.get(docId), ...userObj });
@@ -627,10 +636,11 @@ export default function AdminPanel({ onBackToCasino }: AdminPanelProps) {
       if (!userSearch.trim()) return true;
       const q = userSearch.toLowerCase().trim();
       const matchName = (u.name || '').toLowerCase().includes(q);
+      const matchEmail = (u.email || '').toLowerCase().includes(q);
       const matchPhone = (u.phone || '').replace(/\D/g, '').includes(q.replace(/\D/g, '')) || (u.phone || '').includes(q);
       const matchCpf = (u.cpf || '').replace(/\D/g, '').includes(q.replace(/\D/g, '')) || (u.cpf || '').includes(q);
       const matchId = (u.id || '').toLowerCase().includes(q);
-      return matchName || matchPhone || matchCpf || matchId;
+      return matchName || matchEmail || matchPhone || matchCpf || matchId;
     });
   }, [users, userFilter, userSearch]);
 
@@ -904,7 +914,7 @@ export default function AdminPanel({ onBackToCasino }: AdminPanelProps) {
                   type="text"
                   value={userSearch}
                   onChange={(e) => setUserSearch(e.target.value)}
-                  placeholder="🔍 Buscar por Nome, Telefone, CPF ou ID do jogador..."
+                  placeholder="🔍 Buscar por Nome, E-mail, Telefone, CPF ou ID..."
                   className="w-full pl-10 pr-4 py-2 bg-zinc-900/90 border border-zinc-700/60 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400 transition-colors"
                 />
               </div>
@@ -960,7 +970,9 @@ export default function AdminPanel({ onBackToCasino }: AdminPanelProps) {
                 {filteredUsers.map((user) => {
                   const userKey = getUserKey(user);
                   const isPasswordVisible = visiblePasswords[userKey] || false;
-                  const displayPass = user.passwordHash || 'Não cadastrada';
+                  const isGoogleAccount = user.authProvider === 'google' || Boolean(user.googleUid) || userKey.startsWith('google_');
+                  const hasManualPassword = Boolean(user.passwordHash && user.passwordHash.trim().length > 0);
+                  const displayPass = user.passwordHash || (isGoogleAccount ? 'Login via Google' : 'Não cadastrada');
                   const cleanPhone = user.phone ? user.phone.trim() : '';
                   const cleanCpf = user.cpf ? user.cpf.trim() : '';
 
@@ -971,9 +983,18 @@ export default function AdminPanel({ onBackToCasino }: AdminPanelProps) {
                     >
                       {/* Left: User Identity Info */}
                       <div className="flex items-start gap-3.5 min-w-[260px]">
-                        <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-500/20 to-amber-700/10 border border-amber-500/30 flex items-center justify-center text-amber-400 font-black text-base shrink-0 mt-0.5">
-                          {(user.name || 'J').charAt(0).toUpperCase()}
-                        </div>
+                        {user.photoURL ? (
+                          <img
+                            src={user.photoURL}
+                            alt={user.name}
+                            referrerPolicy="no-referrer"
+                            className="w-11 h-11 rounded-2xl border border-amber-500/30 object-cover shrink-0 mt-0.5"
+                          />
+                        ) : (
+                          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-500/20 to-amber-700/10 border border-amber-500/30 flex items-center justify-center text-amber-400 font-black text-base shrink-0 mt-0.5">
+                            {(user.name || 'J').charAt(0).toUpperCase()}
+                          </div>
+                        )}
 
                         <div className="space-y-1">
                           <div className="flex items-center gap-2 flex-wrap">
@@ -981,9 +1002,14 @@ export default function AdminPanel({ onBackToCasino }: AdminPanelProps) {
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/10 border border-emerald-500/30 text-emerald-400">
                               Ativo
                             </span>
+                            {isGoogleAccount && (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-white/10 border border-white/20 text-white">
+                                Google
+                              </span>
+                            )}
                           </div>
 
-                          {/* Phone / CPF / ID info */}
+                          {/* Phone / CPF / Email / Date info */}
                           <div className="flex items-center gap-3 text-xs text-zinc-400 flex-wrap">
                             {cleanPhone && (
                               <span className="inline-flex items-center gap-1">
@@ -1007,8 +1033,15 @@ export default function AdminPanel({ onBackToCasino }: AdminPanelProps) {
                             )}
 
                             {user.email && (
-                              <span className="text-zinc-500 text-[11px] truncate max-w-[160px]">
-                                {user.email}
+                              <span className="inline-flex items-center gap-1 text-sky-300/90 text-[11px]">
+                                <span className="truncate max-w-[210px]">{user.email}</span>
+                                <button
+                                  onClick={() => handleCopy(user.email || '', `email_${userKey}`)}
+                                  className="text-zinc-500 hover:text-amber-400 cursor-pointer"
+                                  title="Copiar e-mail"
+                                >
+                                  {copiedKey === `email_${userKey}` ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                                </button>
                               </span>
                             )}
 
@@ -1027,10 +1060,14 @@ export default function AdminPanel({ onBackToCasino }: AdminPanelProps) {
                         <div className="space-y-0.5">
                           <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1">
                             <KeyRound className="w-3 h-3 text-amber-400" />
-                            Senha Cadastrada
+                            {isGoogleAccount && !hasManualPassword ? 'Acesso da Conta' : 'Senha Cadastrada'}
                           </span>
-                          <p className="text-xs font-mono font-bold text-amber-300">
-                            {isPasswordVisible ? displayPass : '••••••••'}
+                          <p className={`text-xs font-mono font-bold ${isGoogleAccount && !hasManualPassword ? 'text-sky-300' : 'text-amber-300'}`}>
+                            {isGoogleAccount && !hasManualPassword
+                              ? 'Login via Google'
+                              : isPasswordVisible
+                              ? displayPass
+                              : '••••••••'}
                           </p>
                         </div>
 

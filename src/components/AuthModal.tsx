@@ -1,17 +1,16 @@
-import React, { useState } from 'react';
-import { 
-  X, 
-  ShieldCheck, 
-  Lock, 
-  Eye, 
-  EyeOff, 
-  Phone, 
-  User, 
-  Sparkles, 
-  Zap, 
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  X,
+  ShieldCheck,
+  Lock,
+  Eye,
+  EyeOff,
+  Phone,
+  User,
   CheckCircle2,
   AlertCircle,
-  ArrowRight
+  ArrowRight,
+  Loader2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { formatPhone } from '../utils/cpfValidator';
@@ -28,36 +27,90 @@ export default function AuthModal({
   isOpen,
   onClose,
   initialMode = 'register',
-  redirectActionName
+  redirectActionName,
 }: AuthModalProps) {
-  const { login, register } = useAuth();
-  
+  const { login, loginWithGoogle, register } = useAuth();
+
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
-  
-  // Campos do Cadastro Simplificado (Apenas Nome, Celular e Senha)
+
+  // Campos do Cadastro Simplificado
   const [name, setName] = useState<string>('');
   const [phone, setPhone] = useState<string>('');
   const [password, setPassword] = useState<string>('');
-  
-  // Campo de Login (Telefone ou Nome)
+
+  // Campo de Login
   const [loginIdentifier, setLoginIdentifier] = useState<string>('');
   const [loginPassword, setLoginPassword] = useState<string>('');
-  
+
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [termsAccepted, setTermsAccepted] = useState<boolean>(true);
   const [rememberMe, setRememberMe] = useState<boolean>(true);
 
   // Estados de feedback
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [isGoogleLoading, setIsGoogleLoading] = useState<boolean>(false);
+  const [highlightManualFallback, setHighlightManualFallback] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isTermsModalOpen, setIsTermsModalOpen] = useState<boolean>(false);
+
+  const registerNameRef = useRef<HTMLInputElement>(null);
+  const loginIdentRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setMode(initialMode);
+      setErrorMessage(null);
+      setSuccessMessage(null);
+      setHighlightManualFallback(false);
+    }
+  }, [isOpen, initialMode]);
 
   if (!isOpen) return null;
 
   const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setPhone(formatPhone(e.target.value));
     setErrorMessage(null);
+  };
+
+  const handleGoogleSignIn = async () => {
+    if (isGoogleLoading || isSubmitting) return;
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    setHighlightManualFallback(false);
+    setIsGoogleLoading(true);
+
+    try {
+      const res = await loginWithGoogle();
+      if (!res.success) {
+        setErrorMessage(
+          res.message || 'Não foi possível entrar pelo Google. Preencha abaixo rapidamente.'
+        );
+        if (res.fallbackSuggested) {
+          setHighlightManualFallback(true);
+          setTimeout(() => {
+            if (mode === 'register') {
+              registerNameRef.current?.focus();
+            } else {
+              loginIdentRef.current?.focus();
+            }
+          }, 120);
+        }
+        return;
+      }
+
+      setSuccessMessage(
+        res.isNewUser ? 'Conta criada com Google! Entrando...' : 'Acesso confirmado! Entrando...'
+      );
+      setTimeout(() => {
+        onClose();
+      }, 750);
+    } catch {
+      setErrorMessage('Falha ao conectar com o Google. Preencha manualmente abaixo.');
+      setHighlightManualFallback(true);
+    } finally {
+      setIsGoogleLoading(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -69,7 +122,7 @@ export default function AuthModal({
     try {
       if (mode === 'register') {
         if (!name.trim() || name.trim().length < 3) {
-          setErrorMessage('Por favor, informe seu nome completo.');
+          setErrorMessage('Informe seu nome completo.');
           setIsSubmitting(false);
           return;
         }
@@ -82,7 +135,7 @@ export default function AuthModal({
         }
 
         if (!password || password.length < 4) {
-          setErrorMessage('Crie uma senha de no mínimo 4 caracteres.');
+          setErrorMessage('Crie uma senha de no mínimo 4 dígitos.');
           setIsSubmitting(false);
           return;
         }
@@ -97,7 +150,7 @@ export default function AuthModal({
           name: name.trim(),
           phone: phone.trim(),
           password,
-          termsAccepted
+          termsAccepted,
         });
 
         if (!res.success) {
@@ -106,15 +159,13 @@ export default function AuthModal({
           return;
         }
 
-        setSuccessMessage('🎉 Conta criada com sucesso! Bônus liberado.');
+        setSuccessMessage('Conta criada com sucesso! Entrando...');
         setTimeout(() => {
           onClose();
-        }, 1100);
-
+        }, 850);
       } else {
-        // Modo Login (Telefone ou Nome)
         if (!loginIdentifier.trim()) {
-          setErrorMessage('Digite seu telefone ou seu nome cadastrado.');
+          setErrorMessage('Digite seu telefone, e-mail ou nome.');
           setIsSubmitting(false);
           return;
         }
@@ -132,10 +183,10 @@ export default function AuthModal({
           return;
         }
 
-        setSuccessMessage('✓ Acesso confirmado! Entrando...');
+        setSuccessMessage('Acesso confirmado! Entrando...');
         setTimeout(() => {
           onClose();
-        }, 700);
+        }, 650);
       }
     } catch (err: any) {
       setErrorMessage(err?.message || 'Ocorreu um erro. Tente novamente.');
@@ -146,49 +197,51 @@ export default function AuthModal({
 
   return (
     <>
-      <div 
-        className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-150"
+      <div
+        className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-3.5 overflow-y-auto animate-in fade-in duration-150"
         role="dialog"
         aria-modal="true"
       >
-        <div 
+        <div
           id="auth-modal-card"
-          className="w-full max-w-sm bg-gradient-to-b from-[#181108] via-[#0f0a04] to-black border border-amber-500/50 rounded-2xl sm:rounded-3xl p-4 sm:p-5 text-slate-100 shadow-[0_0_50px_rgba(245,158,11,0.35)] relative flex flex-col my-auto"
+          className="w-full max-w-[355px] bg-[#0b0e17] border border-amber-500/30 rounded-2xl p-4 sm:p-5 text-slate-100 shadow-[0_24px_60px_rgba(0,0,0,0.9),0_0_32px_rgba(245,158,11,0.16)] relative flex flex-col my-auto"
         >
-          {/* Botão Fechar */}
-          <button
-            id="auth-modal-close-btn"
-            onClick={onClose}
-            aria-label="Fechar"
-            className="absolute top-3 right-3 w-8 h-8 rounded-full bg-zinc-900 border border-amber-500/40 text-amber-200 hover:text-white hover:bg-amber-600/30 flex items-center justify-center cursor-pointer transition active:scale-90 z-20"
-          >
-            <X size={17} strokeWidth={2.5} />
-          </button>
-
-          {/* Cabeçalho Compacto */}
-          <div className="text-center pt-0.5 pb-2.5">
-            <div className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-amber-500/20 border border-amber-400/40 rounded-full text-amber-300 text-[10px] sm:text-[11px] font-black uppercase tracking-wider mb-1.5">
-              <Sparkles size={12} className="text-amber-400 shrink-0" />
-              <span>{mode === 'register' ? 'BÔNUS DE BOAS-VINDAS LIBERADO 🎁' : 'ACESSO RÁPIDO E SEGURO ⚡'}</span>
+          {/* Header limpo sem sobreposição */}
+          <div className="flex items-start justify-between gap-3 mb-3">
+            <div>
+              <div className="flex items-center gap-1.5 mb-0.5">
+                <span className="text-[11px] font-extrabold tracking-tight uppercase text-white">
+                  FUTURO<span className="text-amber-400">BET</span>
+                </span>
+              </div>
+              <h2 className="text-base sm:text-lg font-bold text-white leading-tight">
+                {mode === 'register' ? 'Criar sua conta' : 'Entrar na conta'}
+              </h2>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                {redirectActionName ? (
+                  <>
+                    Para <span className="text-amber-300 font-semibold">{redirectActionName}</span>
+                  </>
+                ) : mode === 'register' ? (
+                  'Leva menos de 15 segundos'
+                ) : (
+                  'Acesse rápido sua conta'
+                )}
+              </p>
             </div>
 
-            <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">
-              {mode === 'register' ? 'CRIAR CONTA FUTUROBET' : 'ENTRE NA SUA CONTA'}
-            </h2>
-
-            <p className="text-xs text-zinc-300 mt-0.5 font-medium">
-              {redirectActionName ? (
-                <span>Para <strong className="text-amber-300 underline">{redirectActionName}</strong></span>
-              ) : mode === 'register' ? (
-                <span className="text-emerald-400 font-semibold">✓ Sem CPF no cadastro • Apenas 3 passos</span>
-              ) : (
-                'Informe seu telefone ou nome e sua senha'
-              )}
-            </p>
+            <button
+              id="auth-modal-close-btn"
+              onClick={onClose}
+              aria-label="Fechar"
+              className="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer transition shrink-0"
+            >
+              <X size={15} strokeWidth={2.2} />
+            </button>
           </div>
 
-          {/* Abas Alternadoras Compactas */}
-          <div className="grid grid-cols-2 gap-1.5 bg-black/70 p-1 rounded-xl border border-amber-500/30 mb-3">
+          {/* Abas compactas */}
+          <div className="grid grid-cols-2 gap-1 bg-[#06080f] p-1 rounded-xl border border-white/10 mb-3">
             <button
               id="tab-mode-register"
               type="button"
@@ -196,14 +249,15 @@ export default function AuthModal({
                 setMode('register');
                 setErrorMessage(null);
                 setSuccessMessage(null);
+                setHighlightManualFallback(false);
               }}
-              className={`py-2 px-2 rounded-lg text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`py-1.5 px-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 mode === 'register'
-                  ? 'bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-black shadow-[0_0_12px_rgba(245,158,11,0.5)]'
-                  : 'text-zinc-300 hover:text-white hover:bg-zinc-800/40'
+                  ? 'bg-amber-400 text-black font-bold shadow-sm'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
-              <span>Novo Cadastro</span>
+              Novo Cadastro
             </button>
 
             <button
@@ -213,279 +267,277 @@ export default function AuthModal({
                 setMode('login');
                 setErrorMessage(null);
                 setSuccessMessage(null);
+                setHighlightManualFallback(false);
               }}
-              className={`py-2 px-2 rounded-lg text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`py-1.5 px-2 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 mode === 'login'
-                  ? 'bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-black shadow-[0_0_12px_rgba(245,158,11,0.5)]'
-                  : 'text-zinc-300 hover:text-white hover:bg-zinc-800/40'
+                  ? 'bg-amber-400 text-black font-bold shadow-sm'
+                  : 'text-slate-400 hover:text-white'
               }`}
             >
-              <span>Já Tenho Conta</span>
+              Já Tenho Conta
             </button>
+          </div>
+
+          {/* Botão Google Clean */}
+          <button
+            id="btn-google-auth"
+            type="button"
+            onClick={handleGoogleSignIn}
+            disabled={isGoogleLoading || isSubmitting}
+            className="w-full py-2.5 px-3.5 bg-white hover:bg-slate-100 active:scale-[0.99] text-slate-900 font-semibold text-xs sm:text-[13px] rounded-xl shadow-sm transition flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60"
+          >
+            {isGoogleLoading ? (
+              <>
+                <Loader2 size={16} className="animate-spin text-slate-700 shrink-0" />
+                <span>Conectando...</span>
+              </>
+            ) : (
+              <>
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
+                  />
+                </svg>
+                <span>Continuar com Google</span>
+              </>
+            )}
+          </button>
+
+          {/* Divisor minimalista */}
+          <div className="relative my-2.5 flex items-center">
+            <div className="flex-grow border-t border-white/10" />
+            <span className="px-2.5 text-[11px] font-medium text-slate-500">ou</span>
+            <div className="flex-grow border-t border-white/10" />
           </div>
 
           {/* Feedback de Erro ou Sucesso */}
           {errorMessage && (
-            <div className="mb-2.5 p-2.5 bg-red-950/80 border border-red-500/60 rounded-xl text-red-200 text-xs font-bold flex items-center gap-2 animate-in fade-in">
-              <AlertCircle size={15} className="shrink-0 text-red-400" />
+            <div
+              className={`mb-2.5 p-2 rounded-xl text-[11px] font-medium flex items-center gap-2 animate-in fade-in ${
+                highlightManualFallback
+                  ? 'bg-amber-500/10 border border-amber-400/50 text-amber-200'
+                  : 'bg-red-500/10 border border-red-500/40 text-red-200'
+              }`}
+            >
+              <AlertCircle
+                size={14}
+                className={`shrink-0 ${highlightManualFallback ? 'text-amber-400' : 'text-red-400'}`}
+              />
               <span>{errorMessage}</span>
             </div>
           )}
 
           {successMessage && (
-            <div className="mb-2.5 p-2.5 bg-emerald-950/80 border border-emerald-500/60 rounded-xl text-emerald-200 text-xs font-bold flex items-center gap-2 animate-in fade-in">
-              <CheckCircle2 size={15} className="shrink-0 text-emerald-400" />
+            <div className="mb-2.5 p-2 bg-emerald-500/10 border border-emerald-500/40 rounded-xl text-emerald-200 text-[11px] font-medium flex items-center gap-2 animate-in fade-in">
+              <CheckCircle2 size={14} className="shrink-0 text-emerald-400" />
               <span>{successMessage}</span>
             </div>
           )}
 
-          {/* FORMULÁRIO COMPACTO */}
-          <form onSubmit={handleSubmit} className="space-y-2.5">
-            
-            {/* ====== MODO CADASTRO ====== */}
+          {/* Formulário Compacto */}
+          <form
+            onSubmit={handleSubmit}
+            className={`space-y-2 transition-all rounded-xl ${
+              highlightManualFallback ? 'p-2 border border-amber-400/40 bg-amber-500/5' : ''
+            }`}
+          >
             {mode === 'register' && (
               <>
-                {/* 1. Nome Completo */}
-                <div className="space-y-1">
-                  <label className="block text-xs font-black text-amber-200 uppercase tracking-wide">
-                    1. Nome Completo
-                  </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-amber-400">
-                      <User size={16} />
-                    </div>
-                    <input
-                      id="input-register-name"
-                      type="text"
-                      required
-                      placeholder="Digite seu nome e sobrenome"
-                      value={name}
-                      onChange={(e) => {
-                        setName(e.target.value);
-                        setErrorMessage(null);
-                      }}
-                      className="w-full bg-black/90 border border-amber-500/40 focus:border-amber-400 rounded-xl pl-9 pr-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-amber-400 font-medium"
-                    />
-                  </div>
+                <div className="relative">
+                  <User
+                    size={15}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                  />
+                  <input
+                    ref={registerNameRef}
+                    id="input-register-name"
+                    type="text"
+                    required
+                    placeholder="Nome completo"
+                    value={name}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      setErrorMessage(null);
+                    }}
+                    className="w-full bg-[#06080f] border border-white/15 focus:border-amber-400 rounded-xl pl-9 pr-3 py-2.5 text-xs sm:text-[13px] text-white placeholder-slate-500 focus:outline-none transition-colors"
+                  />
                 </div>
 
-                {/* 2. Celular */}
-                <div className="space-y-1">
-                  <label className="block text-xs font-black text-amber-200 uppercase tracking-wide">
-                    2. Celular com DDD
-                  </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-amber-400">
-                      <Phone size={16} />
-                    </div>
-                    <input
-                      id="input-register-phone"
-                      type="tel"
-                      inputMode="tel"
-                      required
-                      placeholder="(00) 00000-0000"
-                      maxLength={15}
-                      value={phone}
-                      onChange={handlePhoneChange}
-                      className="w-full bg-black/90 border border-amber-500/40 focus:border-amber-400 rounded-xl pl-9 pr-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-amber-400 font-medium"
-                    />
-                  </div>
+                <div className="relative">
+                  <Phone
+                    size={15}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                  />
+                  <input
+                    id="input-register-phone"
+                    type="tel"
+                    inputMode="tel"
+                    required
+                    placeholder="WhatsApp com DDD"
+                    maxLength={15}
+                    value={phone}
+                    onChange={handlePhoneChange}
+                    className="w-full bg-[#06080f] border border-white/15 focus:border-amber-400 rounded-xl pl-9 pr-3 py-2.5 text-xs sm:text-[13px] text-white placeholder-slate-500 focus:outline-none transition-colors"
+                  />
                 </div>
 
-                {/* 3. Crie uma Senha */}
-                <div className="space-y-1">
-                  <div className="flex justify-between items-center">
-                    <label className="block text-xs font-black text-amber-200 uppercase tracking-wide">
-                      3. Crie uma Senha
-                    </label>
+                <div className="relative">
+                  <Lock
+                    size={15}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                  />
+                  <input
+                    id="input-register-password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    placeholder="Crie uma senha (mín. 4 dígitos)"
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      setErrorMessage(null);
+                    }}
+                    className="w-full bg-[#06080f] border border-white/15 focus:border-amber-400 rounded-xl pl-9 pr-9 py-2.5 text-xs sm:text-[13px] text-white placeholder-slate-500 focus:outline-none transition-colors"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? 'Ocultar senha' : 'Ver senha'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1 cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+
+                <label className="flex items-center gap-2 cursor-pointer select-none pt-0.5">
+                  <input
+                    id="checkbox-terms"
+                    type="checkbox"
+                    checked={termsAccepted}
+                    onChange={(e) => setTermsAccepted(e.target.checked)}
+                    className="w-3.5 h-3.5 accent-amber-400 rounded cursor-pointer shrink-0"
+                  />
+                  <span className="text-[11px] text-slate-400 leading-tight">
+                    Tenho <strong className="text-slate-200">+18 anos</strong> e aceito os{' '}
                     <button
                       type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="text-[11px] text-amber-300 font-bold hover:text-white flex items-center gap-1 cursor-pointer bg-zinc-900/80 px-2 py-0.5 rounded border border-amber-500/30"
-                    >
-                      {showPassword ? (
-                        <>
-                          <EyeOff size={12} />
-                          <span>Ocultar</span>
-                        </>
-                      ) : (
-                        <>
-                          <Eye size={12} />
-                          <span>Ver</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-amber-400">
-                      <Lock size={16} />
-                    </div>
-                    <input
-                      id="input-register-password"
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      placeholder="Mínimo 4 dígitos"
-                      value={password}
-                      onChange={(e) => {
-                        setPassword(e.target.value);
-                        setErrorMessage(null);
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setIsTermsModalOpen(true);
                       }}
-                      className="w-full bg-black/90 border border-amber-500/40 focus:border-amber-400 rounded-xl pl-9 pr-10 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-amber-400 font-medium"
-                    />
-                  </div>
-                </div>
-
-                {/* Confirmação +18 anos */}
-                <div className="pt-0.5">
-                  <label className="flex items-center gap-2 cursor-pointer select-none py-0.5">
-                    <input
-                      id="checkbox-terms"
-                      type="checkbox"
-                      checked={termsAccepted}
-                      onChange={(e) => setTermsAccepted(e.target.checked)}
-                      className="w-4 h-4 accent-amber-400 rounded cursor-pointer shrink-0"
-                    />
-                    <span className="text-[11px] text-zinc-300 leading-snug">
-                      Tenho <strong>+18 anos</strong> e aceito os{' '}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setIsTermsModalOpen(true);
-                        }}
-                        className="text-amber-400 underline font-bold"
-                      >
-                        Termos do Cassino
-                      </button>.
-                    </span>
-                  </label>
-                </div>
+                      className="text-amber-400 underline font-medium cursor-pointer"
+                    >
+                      Termos
+                    </button>
+                  </span>
+                </label>
               </>
             )}
 
-            {/* ====== MODO LOGIN ====== */}
             {mode === 'login' && (
               <>
-                {/* Telefone ou Nome */}
-                <div className="space-y-1">
-                  <label className="block text-xs font-black text-amber-200 uppercase tracking-wide">
-                    Telefone ou Nome
-                  </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-amber-400">
-                      <Phone size={16} />
-                    </div>
-                    <input
-                      id="input-login-identifier"
-                      type="text"
-                      required
-                      placeholder="Ex: (11) 99999-9999 ou seu nome"
-                      value={loginIdentifier}
-                      onChange={(e) => {
-                        setLoginIdentifier(e.target.value);
-                        setErrorMessage(null);
-                      }}
-                      className="w-full bg-black/90 border border-amber-500/40 focus:border-amber-400 rounded-xl pl-9 pr-3 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-amber-400 font-medium"
-                    />
-                  </div>
+                <div className="relative">
+                  <User
+                    size={15}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                  />
+                  <input
+                    ref={loginIdentRef}
+                    id="input-login-identifier"
+                    type="text"
+                    required
+                    placeholder="Telefone, e-mail ou nome"
+                    value={loginIdentifier}
+                    onChange={(e) => {
+                      setLoginIdentifier(e.target.value);
+                      setErrorMessage(null);
+                    }}
+                    className="w-full bg-[#06080f] border border-white/15 focus:border-amber-400 rounded-xl pl-9 pr-3 py-2.5 text-xs sm:text-[13px] text-white placeholder-slate-500 focus:outline-none transition-colors"
+                  />
                 </div>
 
-                {/* Senha */}
-                <div className="space-y-1">
-                  <div className="flex justify-between items-center">
-                    <label className="block text-xs font-black text-amber-200 uppercase tracking-wide">
-                      Senha
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="text-[11px] text-amber-300 font-bold hover:text-white flex items-center gap-1 cursor-pointer bg-zinc-900/80 px-2 py-0.5 rounded border border-amber-500/30"
-                    >
-                      {showPassword ? (
-                        <>
-                          <EyeOff size={12} />
-                          <span>Ocultar</span>
-                        </>
-                      ) : (
-                        <>
-                          <Eye size={12} />
-                          <span>Ver</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-amber-400">
-                      <Lock size={16} />
-                    </div>
-                    <input
-                      id="input-login-password"
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      placeholder="Digite sua senha cadastrada"
-                      value={loginPassword}
-                      onChange={(e) => {
-                        setLoginPassword(e.target.value);
-                        setErrorMessage(null);
-                      }}
-                      className="w-full bg-black/90 border border-amber-500/40 focus:border-amber-400 rounded-xl pl-9 pr-10 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-amber-400 font-medium"
-                    />
-                  </div>
+                <div className="relative">
+                  <Lock
+                    size={15}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none"
+                  />
+                  <input
+                    id="input-login-password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    placeholder="Sua senha"
+                    value={loginPassword}
+                    onChange={(e) => {
+                      setLoginPassword(e.target.value);
+                      setErrorMessage(null);
+                    }}
+                    className="w-full bg-[#06080f] border border-white/15 focus:border-amber-400 rounded-xl pl-9 pr-9 py-2.5 text-xs sm:text-[13px] text-white placeholder-slate-500 focus:outline-none transition-colors"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? 'Ocultar senha' : 'Ver senha'}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white p-1 cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
                 </div>
 
-                {/* Lembrar neste aparelho */}
-                <div className="pt-0.5">
-                  <label className="flex items-center gap-2 cursor-pointer select-none py-0.5">
-                    <input
-                      id="checkbox-remember"
-                      type="checkbox"
-                      checked={rememberMe}
-                      onChange={(e) => setRememberMe(e.target.checked)}
-                      className="w-3.5 h-3.5 accent-amber-400 rounded cursor-pointer"
-                    />
-                    <span className="text-[11px] text-zinc-300 font-medium">
-                      Manter conectado neste aparelho
-                    </span>
-                  </label>
-                </div>
+                <label className="flex items-center gap-2 cursor-pointer select-none pt-0.5">
+                  <input
+                    id="checkbox-remember"
+                    type="checkbox"
+                    checked={rememberMe}
+                    onChange={(e) => setRememberMe(e.target.checked)}
+                    className="w-3.5 h-3.5 accent-amber-400 rounded cursor-pointer shrink-0"
+                  />
+                  <span className="text-[11px] text-slate-400">
+                    Manter conectado neste aparelho
+                  </span>
+                </label>
               </>
             )}
 
-            {/* BOTÃO PRINCIPAL COMPACTO */}
-            <div className="pt-1">
-              <button
-                id="btn-submit-auth"
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full py-3 px-4 bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-black font-black text-xs sm:text-sm uppercase tracking-wider rounded-xl shadow-[0_0_20px_rgba(245,158,11,0.5)] hover:brightness-110 active:scale-[0.98] transition flex items-center justify-center gap-2 cursor-pointer border border-yellow-200/50 disabled:opacity-50"
-              >
-                <Zap size={16} className="fill-black stroke-black shrink-0" />
-                <span>
-                  {mode === 'register' 
-                    ? (isSubmitting ? 'CRIANDO CONTA...' : 'CRIAR CONTA GRÁTIS') 
-                    : (isSubmitting ? 'ENTRANDO...' : 'ENTRAR NA CONTA')}
-                </span>
-                <ArrowRight size={16} className="shrink-0" />
-              </button>
-            </div>
-
+            <button
+              id="btn-submit-auth"
+              type="submit"
+              disabled={isSubmitting || isGoogleLoading}
+              className="w-full mt-1 py-2.5 px-4 bg-gradient-to-r from-amber-400 to-yellow-400 hover:brightness-105 active:scale-[0.99] text-black font-bold text-xs sm:text-[13px] rounded-xl shadow-[0_6px_20px_rgba(245,158,11,0.28)] transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <span>
+                {mode === 'register'
+                  ? isSubmitting
+                    ? 'Criando conta...'
+                    : 'Criar Conta Grátis'
+                  : isSubmitting
+                  ? 'Entrando...'
+                  : 'Entrar Agora'}
+              </span>
+              <ArrowRight size={15} className="shrink-0" />
+            </button>
           </form>
 
-          {/* Rodapé Compacto */}
-          <div className="mt-3 pt-2 border-t border-amber-500/20 flex items-center justify-center gap-3 text-[11px] text-zinc-400 shrink-0">
-            <span className="flex items-center gap-1 font-medium">
-              <ShieldCheck size={13} className="text-emerald-400" /> Site Seguro
-            </span>
-            <span>•</span>
-            <span className="text-emerald-400 font-semibold">
-              CPF pedido apenas no Saque PIX
-            </span>
+          {/* Rodapé minimalista */}
+          <div className="mt-3 pt-2.5 border-t border-white/10 flex items-center justify-center gap-2 text-[10px] text-slate-400">
+            <ShieldCheck size={12} className="text-emerald-400 shrink-0" />
+            <span>Site seguro • CPF pedido só no Saque PIX</span>
           </div>
-
         </div>
       </div>
 
-      {/* Modal de Termos */}
       <TermsModal
         isOpen={isTermsModalOpen}
         onClose={() => setIsTermsModalOpen(false)}

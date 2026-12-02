@@ -54,7 +54,7 @@ export default function UserProfileModal({
 
   const maskedCpf = account?.cpf 
     ? `${account.cpf.slice(0, 3)}.***.***-${account.cpf.slice(-2)}` 
-    : '000.***.***-00';
+    : 'Informado no Saque PIX';
 
   return (
     <div className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 animate-in fade-in duration-200">
@@ -130,10 +130,19 @@ export default function UserProfileModal({
             
             {/* Card do Usuário */}
             <div className="p-3.5 bg-black/70 border border-amber-500/25 rounded-2xl flex items-center gap-3">
-              <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-amber-600 to-yellow-400 p-0.5 shadow shrink-0">
-                <div className="w-full h-full bg-[#140b03] rounded-full flex items-center justify-center text-sm font-black text-amber-300">
-                  {getInitials(account?.name)}
-                </div>
+              <div className="w-12 h-12 rounded-full bg-gradient-to-tr from-amber-600 to-yellow-400 p-0.5 shadow shrink-0 overflow-hidden">
+                {account?.photoURL ? (
+                  <img
+                    src={account.photoURL}
+                    alt={account.name}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full rounded-full object-cover"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-[#140b03] rounded-full flex items-center justify-center text-sm font-black text-amber-300">
+                    {getInitials(account?.name)}
+                  </div>
+                )}
               </div>
 
               <div className="min-w-0 flex-1">
@@ -143,6 +152,11 @@ export default function UserProfileModal({
                 <div className="flex items-center gap-2 text-[11px] text-zinc-400 font-mono mt-0.5">
                   <span>CPF: {maskedCpf}</span>
                 </div>
+                {account?.email && (
+                  <span className="text-[10px] text-sky-300/90 block truncate">
+                    {account.email}
+                  </span>
+                )}
                 {account?.phone && (
                   <span className="text-[10px] text-zinc-500 block truncate">
                     {account.phone}

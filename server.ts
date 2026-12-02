@@ -41,6 +41,10 @@ async function startServer() {
     cpf?: string;
     name: string;
     phone?: string;
+    email?: string;
+    googleUid?: string;
+    photoURL?: string;
+    authProvider?: 'manual' | 'google';
     passwordHash?: string;
     balance: number;
     balanceBonus?: number;
@@ -265,19 +269,20 @@ async function startServer() {
   app.post('/api/users/sync', (req, res) => {
     const { user, users: usersList } = req.body || {};
     const toProcess: RegisteredUser[] = [];
-    if (user && (user.cpf || user.phone || user.id || user.name)) {
+    if (user && (user.cpf || user.phone || user.id || user.name || user.email || user.googleUid)) {
       toProcess.push(user);
     }
     if (Array.isArray(usersList)) {
       usersList.forEach((u) => {
-        if (u && (u.cpf || u.phone || u.id || u.name)) toProcess.push(u);
+        if (u && (u.cpf || u.phone || u.id || u.name || u.email || u.googleUid)) toProcess.push(u);
       });
     }
 
     toProcess.forEach((u) => {
       const cleanCpf = u.cpf ? String(u.cpf).replace(/\D/g, '') : '';
       const cleanPhone = u.phone ? String(u.phone).replace(/\D/g, '') : '';
-      const userKey = u.id || cleanCpf || (cleanPhone ? `tel_${cleanPhone}` : `usr_${u.name}`);
+      const cleanEmail = u.email ? String(u.email).trim().toLowerCase() : '';
+      const userKey = u.id || cleanCpf || (u.googleUid ? `google_${u.googleUid}` : '') || (cleanPhone ? `tel_${cleanPhone}` : `usr_${u.name}`);
       if (!userKey) return;
 
       const existing = registeredUsers.get(userKey) || (cleanCpf ? registeredUsers.get(cleanCpf) : undefined);
@@ -286,7 +291,11 @@ async function startServer() {
         cpf: cleanCpf || existing?.cpf || '',
         name: u.name || existing?.name || 'Jogador FuturoBet',
         phone: u.phone || existing?.phone || '',
-        passwordHash: u.passwordHash || existing?.passwordHash || '',
+        email: cleanEmail || existing?.email || '',
+        googleUid: u.googleUid || existing?.googleUid || '',
+        photoURL: u.photoURL || existing?.photoURL || '',
+        authProvider: u.authProvider || existing?.authProvider || (u.googleUid ? 'google' : 'manual'),
+        passwordHash: u.passwordHash ?? existing?.passwordHash ?? '',
         balance: typeof u.balance === 'number' ? u.balance : (existing?.balance ?? 0.00),
         balanceBonus: typeof u.balanceBonus === 'number' ? u.balanceBonus : (existing?.balanceBonus ?? 0.00),
         createdAt: u.createdAt || existing?.createdAt || new Date().toISOString(),
@@ -296,7 +305,7 @@ async function startServer() {
       };
 
       registeredUsers.set(userKey, updatedData);
-      if (cleanCpf) {
+      if (cleanCpf && cleanCpf !== userKey) {
         registeredUsers.set(cleanCpf, updatedData);
       }
     });
@@ -305,7 +314,7 @@ async function startServer() {
 
     const uniqueUsersMap = new Map<string, RegisteredUser>();
     registeredUsers.forEach((u) => {
-      const k = u.id || (u.cpf ? String(u.cpf).replace(/\D/g, '') : '') || (u.phone ? `tel_${String(u.phone).replace(/\D/g, '')}` : `usr_${u.name}`);
+      const k = u.id || (u.cpf ? String(u.cpf).replace(/\D/g, '') : '') || (u.googleUid ? `google_${u.googleUid}` : '') || (u.phone ? `tel_${String(u.phone).replace(/\D/g, '')}` : `usr_${u.name}`);
       if (k && !uniqueUsersMap.has(k)) {
         uniqueUsersMap.set(k, u);
       }
@@ -322,7 +331,63 @@ async function startServer() {
     });
   });
 
-  // Client User Login Endpoint (Accepts phone, name or CPF + password)
+  // Google Sign-In Match / Create Endpoint
+  app.post('/api/users/google-login', (req, res) => {
+    const { googleUid, email, name, photoURL } = req.body || {};
+    const cleanUid = String(googleUid || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+
+    if (!cleanUid && !cleanEmail) {
+      return res.status(400).json({ success: false, error: 'Dados da conta Google inválidos.' });
+    }
+
+    let matched: RegisteredUser | undefined;
+    for (const u of registeredUsers.values()) {
+      const uEmail = (u.email || '').trim().toLowerCase();
+      if ((cleanUid && u.googleUid === cleanUid) || (cleanEmail && uEmail === cleanEmail) || (cleanUid && u.id === `google_${cleanUid}`)) {
+        matched = u;
+        break;
+      }
+    }
+
+    if (matched) {
+      matched.googleUid = cleanUid || matched.googleUid;
+      matched.email = cleanEmail || matched.email;
+      matched.photoURL = photoURL || matched.photoURL;
+      matched.authProvider = matched.authProvider || 'google';
+      matched.updatedAt = new Date().toISOString();
+      const k = matched.id || `google_${cleanUid}`;
+      registeredUsers.set(k, matched);
+      savePersistedUsers();
+      return res.json({ success: true, existed: true, user: matched });
+    }
+
+    const nowIso = new Date().toISOString();
+    const newId = cleanUid ? `google_${cleanUid}` : `email_${cleanEmail}`;
+    const newUser: RegisteredUser = {
+      id: newId,
+      cpf: '',
+      name: String(name || cleanEmail.split('@')[0] || 'Jogador FuturoBet').trim(),
+      phone: '',
+      email: cleanEmail,
+      googleUid: cleanUid,
+      photoURL: String(photoURL || ''),
+      authProvider: 'google',
+      passwordHash: '',
+      balance: 0.00,
+      balanceBonus: 0.00,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      termsAccepted: true,
+      referralCode: 'FUTURO' + Math.floor(1000 + Math.random() * 9000),
+    };
+
+    registeredUsers.set(newId, newUser);
+    savePersistedUsers();
+    return res.json({ success: true, existed: false, user: newUser });
+  });
+
+  // Client User Login Endpoint (Accepts phone, name, email or CPF + password)
   app.post('/api/users/login', (req, res) => {
     const { identifier, password } = req.body || {};
     if (!identifier || !password) {
@@ -337,12 +402,20 @@ async function startServer() {
       const uPhoneDigits = (u.phone || '').replace(/\D/g, '');
       const uCpfDigits = (u.cpf || '').replace(/\D/g, '');
       const uNameLower = (u.name || '').toLowerCase().trim();
+      const uEmailLower = (u.email || '').toLowerCase().trim();
 
-      const phoneMatches = cleanDigits.length >= 8 && (uPhoneDigits.includes(cleanDigits) || cleanDigits.includes(uPhoneDigits));
+      const phoneMatches = cleanDigits.length >= 8 && uPhoneDigits.length >= 8 && (uPhoneDigits.includes(cleanDigits) || cleanDigits.includes(uPhoneDigits));
       const cpfMatches = cleanDigits.length >= 10 && uCpfDigits === cleanDigits;
-      const nameMatches = nameLower.length >= 3 && (uNameLower === nameLower || uNameLower.includes(nameLower) || nameLower.includes(uNameLower));
+      const emailMatches = nameLower.includes('@') && uEmailLower === nameLower;
+      const nameMatches = nameLower.length >= 3 && uNameLower.length >= 3 && (uNameLower === nameLower || uNameLower.includes(nameLower) || nameLower.includes(uNameLower));
 
-      if (phoneMatches || cpfMatches || nameMatches) {
+      if (phoneMatches || cpfMatches || emailMatches || nameMatches) {
+        if (u.authProvider === 'google' && !u.passwordHash) {
+          return res.json({
+            success: false,
+            error: 'Esta conta usa acesso pelo Google. Clique em "Continuar com Google" acima para entrar!',
+          });
+        }
         const hash = crypto.createHash('sha256').update(`futurobet_salt_${password}`).digest('hex');
         const passMatch = !u.passwordHash || u.passwordHash === password || u.passwordHash === hash;
         if (!passMatch) {

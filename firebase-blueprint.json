@@ -8,6 +8,10 @@
         "cpf": { "type": "string", "maxLength": 32 },
         "name": { "type": "string", "maxLength": 128 },
         "phone": { "type": "string", "maxLength": 32 },
+        "email": { "type": "string", "maxLength": 256 },
+        "googleUid": { "type": "string", "maxLength": 128 },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "authProvider": { "type": "string", "enum": ["manual", "google"] },
         "passwordHash": { "type": "string", "maxLength": 256 },
         "balance": { "type": "number" },
         "balanceBonus": { "type": "number" },
@@ -19,7 +23,7 @@
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["cpf", "name", "balance"]
+      "required": ["name", "balance"]
     },
     "Bet": {
       "title": "Bet",

@@ -51,9 +51,6 @@ export default function GameCard({ game, onSelect }: GameCardProps) {
             </span>
           </div>
         )}
-        
-        {/* Subtle Dark Gradient at the bottom for typography legibility */}
-        <div className="absolute inset-0 bg-gradient-to-t from-[#070c18] via-transparent to-transparent opacity-90 group-hover:opacity-60 transition-opacity duration-200 pointer-events-none" />
 
         {/* Top Badges Bar */}
         <div className="absolute top-1.5 inset-x-1.5 z-10 flex items-center justify-between gap-1 pointer-events-none">
@@ -90,16 +87,6 @@ export default function GameCard({ game, onSelect }: GameCardProps) {
           <div className="w-10 h-10 rounded-full bg-amber-400 text-black flex items-center justify-center shadow-lg transform scale-75 group-hover:scale-100 transition-transform duration-200">
             <Play className="w-4 h-4 fill-black text-black ml-0.5" />
           </div>
-        </div>
-
-        {/* Bottom Game Name & Provider inside the card */}
-        <div className="absolute bottom-0 inset-x-0 p-1.5 z-10 bg-gradient-to-t from-[#060a14] via-[#060a14]/90 to-transparent">
-          <h4 className="text-[11px] font-bold text-white truncate leading-tight group-hover:text-amber-300 transition-colors">
-            {game.name}
-          </h4>
-          <span className="text-[8.5px] text-slate-400 font-semibold truncate block">
-            {game.provider}
-          </span>
         </div>
       </div>
     </div>

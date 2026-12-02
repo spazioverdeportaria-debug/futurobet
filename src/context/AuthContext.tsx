@@ -1,5 +1,22 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
-import { db, doc, getDoc, setDoc, updateDoc, onSnapshot, handleFirestoreError, OperationType } from '../lib/firebase';
+import {
+  auth,
+  db,
+  googleProvider,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  onSnapshot,
+  collection,
+  getDocs,
+  query,
+  where,
+  limit,
+  signInWithPopup,
+  signOut,
+  getAdditionalUserInfo,
+} from '../lib/firebase';
 import { validateCPF } from '../utils/cpfValidator';
 import { hashPassword, verifyPassword } from '../utils/security';
 
@@ -8,6 +25,10 @@ export interface UserAccount {
   cpf?: string;
   name: string;
   phone: string;
+  email?: string;
+  googleUid?: string;
+  photoURL?: string;
+  authProvider?: 'manual' | 'google';
   passwordHash: string;
   balance: number;
   balanceBonus: number;
@@ -18,11 +39,19 @@ export interface UserAccount {
   referralCode?: string;
 }
 
+export interface GoogleLoginResult {
+  success: boolean;
+  message?: string;
+  fallbackSuggested?: boolean;
+  isNewUser?: boolean;
+}
+
 interface AuthContextType {
   account: UserAccount | null;
   isLoggedIn: boolean;
   isLoading: boolean;
   login: (identifier: string, password: string, remember?: boolean) => Promise<{ success: boolean; message?: string }>;
+  loginWithGoogle: () => Promise<GoogleLoginResult>;
   register: (data: {
     name: string;
     phone: string;
@@ -41,6 +70,7 @@ const AuthContext = createContext<AuthContextType>({
   isLoggedIn: false,
   isLoading: true,
   login: async () => ({ success: false }),
+  loginWithGoogle: async () => ({ success: false }),
   register: async () => ({ success: false }),
   updateUserCpf: async () => ({ success: false }),
   logout: () => {},
@@ -50,11 +80,22 @@ const AuthContext = createContext<AuthContextType>({
 
 const STORAGE_SESSION_KEY = 'futurobet_auth_session';
 
+function resolveUserKey(u?: Partial<UserAccount> | null): string {
+  if (!u) return '';
+  if (u.id && String(u.id).trim()) return String(u.id).trim();
+  const cleanCpf = (u.cpf || '').replace(/\D/g, '');
+  if (cleanCpf) return cleanCpf;
+  if (u.googleUid) return `google_${u.googleUid}`;
+  const cleanPhone = (u.phone || '').replace(/\D/g, '');
+  if (cleanPhone) return `tel_${cleanPhone}`;
+  return '';
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [account, setAccount] = useState<UserAccount | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Carrega a sessão salva no dispositivo (Remember Me)
+  // Carrega a sessão salva no dispositivo (Remember Me + Firebase Google Auth)
   useEffect(() => {
     const initAuth = async () => {
       try {
@@ -68,16 +109,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               if (raw) {
                 try {
                   const parsed = JSON.parse(raw);
-                  if (parsed && parsed.cpf) {
+                  if (parsed && (parsed.cpf || parsed.phone || parsed.id || parsed.email)) {
                     localAccountsToSync.push(parsed);
                   }
-                } catch (e) {
+                } catch {
                   // ignore
                 }
               }
             }
           }
-        } catch (e) {
+        } catch {
           // ignore
         }
 
@@ -89,13 +130,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             body: JSON.stringify({ users: localAccountsToSync }),
           }).catch(() => null);
 
-          // Push each to Firestore
           localAccountsToSync.forEach(async (u) => {
-            const clean = u.cpf.replace(/\D/g, '');
-            if (clean) {
+            const uKey = resolveUserKey(u);
+            if (uKey) {
               try {
-                await setDoc(doc(db, 'users', clean), u, { merge: true });
-              } catch (e) {
+                await setDoc(doc(db, 'users', uKey), u, { merge: true });
+              } catch {
                 // ignore
               }
             }
@@ -105,16 +145,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const savedSession = localStorage.getItem(STORAGE_SESSION_KEY);
         if (savedSession) {
           const sessionData = JSON.parse(savedSession);
-          if (sessionData && (sessionData.cpf || sessionData.phone || sessionData.id || sessionData.name)) {
-            const cleanCpf = (sessionData.cpf || '').replace(/\D/g, '');
-            const cleanPhone = (sessionData.phone || '').replace(/\D/g, '');
-            const userKey = cleanCpf || sessionData.id || (cleanPhone ? `tel_${cleanPhone}` : '');
+          if (sessionData && (sessionData.cpf || sessionData.phone || sessionData.id || sessionData.name || sessionData.email)) {
+            const userKey = resolveUserKey(sessionData);
 
             const fallbackUser: UserAccount = {
               id: userKey || sessionData.id,
               cpf: sessionData.cpf || '',
               name: sessionData.name || 'Jogador FuturoBet',
               phone: sessionData.phone || '',
+              email: sessionData.email || '',
+              googleUid: sessionData.googleUid || '',
+              photoURL: sessionData.photoURL || '',
+              authProvider: sessionData.authProvider || (sessionData.googleUid ? 'google' : 'manual'),
               passwordHash: sessionData.passwordHash || '',
               balance: typeof sessionData.balance === 'number' ? (sessionData.balance === 50 ? 0.00 : sessionData.balance) : 0.00,
               balanceBonus: sessionData.balanceBonus || 0.00,
@@ -122,7 +164,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               createdAt: sessionData.createdAt || new Date().toISOString(),
               updatedAt: sessionData.updatedAt || new Date().toISOString(),
               lastDailySpin: sessionData.lastDailySpin,
-              referralCode: sessionData.referralCode
+              referralCode: sessionData.referralCode,
             };
 
             // Set account immediately from local storage so UI doesn't flicker or show logged out
@@ -133,11 +175,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 const userDocRef = doc(db, 'users', userKey);
                 const snapshot = await getDoc(userDocRef);
                 if (snapshot.exists()) {
-                  const userData = snapshot.data() as UserAccount;
+                  const userData = { id: userKey, ...(snapshot.data() as UserAccount) };
                   setAccount(userData);
                   localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(userData));
                 } else {
-                  // Save fallback to Firestore so it exists in DB
                   setDoc(userDocRef, fallbackUser, { merge: true }).catch(() => null);
                 }
               } catch (firestoreErr) {
@@ -146,27 +187,55 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
           }
         } else {
-          // Check if there is any stored user account in localStorage to auto-restore
+          // Check Firebase Auth active Google session first, or stored local user account
+          let restored = false;
           try {
-            let latestUser: UserAccount | null = null;
-            for (let i = 0; i < localStorage.length; i++) {
-              const k = localStorage.key(i);
-              if (k && (k.startsWith('futurobet_user_') || k.startsWith('vegasbet_user_'))) {
-                const raw = localStorage.getItem(k);
-                if (raw) {
-                  const u = JSON.parse(raw);
-                  if (u && (u.phone || u.name || u.cpf)) {
-                    latestUser = u;
-                    break;
-                  }
-                }
+            if (typeof auth.authStateReady === 'function') {
+              await auth.authStateReady();
+            }
+            const fbUser = auth.currentUser;
+            const explicitlyLoggedOut = sessionStorage.getItem('futurobet_logged_out') === '1';
+            if (fbUser && !explicitlyLoggedOut) {
+              const gKey = `google_${fbUser.uid}`;
+              const snap = await getDoc(doc(db, 'users', gKey)).catch(() => null);
+              if (snap && snap.exists()) {
+                const userData = { id: gKey, ...(snap.data() as UserAccount) };
+                setAccount(userData);
+                localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(userData));
+                restored = true;
               }
             }
-            if (latestUser) {
-              setAccount(latestUser);
-              localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(latestUser));
+          } catch {
+            // ignore
+          }
+
+          if (!restored) {
+            try {
+              const explicitlyLoggedOut = sessionStorage.getItem('futurobet_logged_out') === '1';
+              if (!explicitlyLoggedOut) {
+                let latestUser: UserAccount | null = null;
+                for (let i = 0; i < localStorage.length; i++) {
+                  const k = localStorage.key(i);
+                  if (k && (k.startsWith('futurobet_user_') || k.startsWith('vegasbet_user_'))) {
+                    const raw = localStorage.getItem(k);
+                    if (raw) {
+                      const u = JSON.parse(raw);
+                      if (u && (u.phone || u.name || u.cpf || u.email)) {
+                        latestUser = u;
+                        break;
+                      }
+                    }
+                  }
+                }
+                if (latestUser) {
+                  setAccount(latestUser);
+                  localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(latestUser));
+                }
+              }
+            } catch {
+              // ignore
             }
-          } catch {}
+          }
         }
       } catch (err) {
         console.warn('Sessão restaurada com fallback:', err);
@@ -180,7 +249,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Escuta atualizações do Firestore em tempo real quando o usuário está logado
   useEffect(() => {
-    const uKey = (account?.cpf ? account.cpf.replace(/\D/g, '') : '') || account?.id || (account?.phone ? `tel_${account.phone.replace(/\D/g, '')}` : '');
+    const uKey = resolveUserKey(account);
     if (!uKey) return;
     const userDocRef = doc(db, 'users', uKey);
 
@@ -188,7 +257,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       userDocRef,
       (snapshot) => {
         if (snapshot.exists()) {
-          const liveData = snapshot.data() as UserAccount;
+          const liveData = { id: uKey, ...(snapshot.data() as UserAccount) };
           setAccount(liveData);
           localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(liveData));
         }
@@ -199,9 +268,215 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
 
     return () => unsubscribe();
-  }, [account?.cpf, account?.id, account?.phone]);
+  }, [account?.id, account?.cpf, account?.phone, account?.googleUid]);
 
-  // LOGIN com Telefone, Nome ou CPF + Senha
+  // LOGIN COM GOOGLE (1 Clique + Deduplicação + Fallback amigável para WebViews)
+  const loginWithGoogle = useCallback(async (): Promise<GoogleLoginResult> => {
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      const fbUser = result.user;
+      if (!fbUser) {
+        return {
+          success: false,
+          fallbackSuggested: true,
+          message: 'Não foi possível obter os dados da sua conta Google. Use o cadastro manual abaixo.',
+        };
+      }
+
+      const additionalInfo = getAdditionalUserInfo(result);
+      const fbIsNewUser = additionalInfo?.isNewUser ?? false;
+      const cleanEmail = (fbUser.email || '').trim().toLowerCase();
+      const googleUid = fbUser.uid;
+      const defaultGoogleId = `google_${googleUid}`;
+
+      // 1. Procurar conta já existente no Firestore (por ID, googleUid ou email)
+      let existingUser: UserAccount | null = null;
+      let existingDocId: string = '';
+
+      try {
+        const directSnap = await getDoc(doc(db, 'users', defaultGoogleId)).catch(() => null);
+        if (directSnap && directSnap.exists()) {
+          existingUser = directSnap.data() as UserAccount;
+          existingDocId = directSnap.id;
+        }
+
+        if (!existingUser && googleUid) {
+          const qUid = query(collection(db, 'users'), where('googleUid', '==', googleUid), limit(1));
+          const snapUid = await getDocs(qUid).catch(() => null);
+          if (snapUid && !snapUid.empty) {
+            existingUser = snapUid.docs[0].data() as UserAccount;
+            existingDocId = snapUid.docs[0].id;
+          }
+        }
+
+        if (!existingUser && cleanEmail) {
+          const qEmail = query(collection(db, 'users'), where('email', '==', cleanEmail), limit(1));
+          const snapEmail = await getDocs(qEmail).catch(() => null);
+          if (snapEmail && !snapEmail.empty) {
+            existingUser = snapEmail.docs[0].data() as UserAccount;
+            existingDocId = snapEmail.docs[0].id;
+          }
+        }
+      } catch {
+        // Fallback continua para backend e localStorage
+      }
+
+      // 2. Procurar no localStorage se ainda não encontrou
+      if (!existingUser) {
+        try {
+          for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key && (key.startsWith('futurobet_user_') || key === STORAGE_SESSION_KEY)) {
+              const raw = localStorage.getItem(key);
+              if (raw) {
+                const parsed = JSON.parse(raw) as UserAccount;
+                const parsedEmail = (parsed.email || '').trim().toLowerCase();
+                if (
+                  (parsed.googleUid && parsed.googleUid === googleUid) ||
+                  (cleanEmail && parsedEmail === cleanEmail)
+                ) {
+                  existingUser = parsed;
+                  existingDocId = resolveUserKey(parsed) || defaultGoogleId;
+                  break;
+                }
+              }
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      // 3. Procurar ou registrar no Backend (/api/users/google-login)
+      if (!existingUser) {
+        try {
+          const res = await fetch('/api/users/google-login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              googleUid,
+              email: cleanEmail,
+              name: fbUser.displayName || cleanEmail.split('@')[0] || 'Jogador FuturoBet',
+              photoURL: fbUser.photoURL || '',
+            }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.success && data.user && data.existed) {
+              existingUser = data.user as UserAccount;
+              existingDocId = resolveUserKey(existingUser) || defaultGoogleId;
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      const nowIso = new Date().toISOString();
+      const targetKey = existingDocId || existingUser?.id || defaultGoogleId;
+      const isTrulyNewUser = !existingUser;
+
+      const finalUser: UserAccount = existingUser
+        ? {
+            ...existingUser,
+            id: targetKey,
+            name: existingUser.name || fbUser.displayName || cleanEmail.split('@')[0] || 'Jogador FuturoBet',
+            email: cleanEmail || existingUser.email || '',
+            googleUid,
+            photoURL: fbUser.photoURL || existingUser.photoURL || '',
+            authProvider: existingUser.authProvider || 'google',
+            termsAccepted: true,
+            updatedAt: nowIso,
+          }
+        : {
+            id: targetKey,
+            cpf: '',
+            name: fbUser.displayName || cleanEmail.split('@')[0] || 'Jogador FuturoBet',
+            phone: fbUser.phoneNumber || '',
+            email: cleanEmail,
+            googleUid,
+            photoURL: fbUser.photoURL || '',
+            authProvider: 'google',
+            passwordHash: '',
+            balance: 0.00,
+            balanceBonus: 0.00,
+            termsAccepted: true,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            referralCode: 'FUTURO' + Math.floor(1000 + Math.random() * 9000),
+          };
+
+      // Salva no Firestore
+      try {
+        await setDoc(doc(db, 'users', targetKey), finalUser, { merge: true });
+      } catch (fsErr) {
+        console.warn('Erro ao sincronizar conta Google no Firestore (usando fallback local/backend):', fsErr);
+      }
+
+      // Salva no backend
+      fetch('/api/users/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user: finalUser }),
+      }).catch(() => null);
+
+      sessionStorage.removeItem('futurobet_logged_out');
+      localStorage.setItem(`futurobet_user_${targetKey}`, JSON.stringify(finalUser));
+      localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(finalUser));
+      localStorage.setItem('fb_presell_dismissed', 'true');
+      sessionStorage.setItem('fb_presell_dismissed', 'true');
+      setAccount(finalUser);
+
+      // Dispara evento no Meta Pixel apenas para cadastros novos
+      if ((isTrulyNewUser || fbIsNewUser) && typeof window !== 'undefined' && (window as any).fbq) {
+        (window as any).fbq('track', 'CompleteRegistration', {
+          content_name: 'Cadastro Google FuturoBet',
+          status: true,
+        });
+      }
+
+      return { success: true, isNewUser: isTrulyNewUser };
+    } catch (err: any) {
+      const code = err?.code || '';
+      const rawMsg = String(err?.message || '').toLowerCase();
+
+      if (code === 'auth/popup-blocked') {
+        return {
+          success: false,
+          fallbackSuggested: true,
+          message: 'Seu navegador bloqueou a janela do Google. Use o cadastro rápido abaixo!',
+        };
+      }
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return {
+          success: false,
+          fallbackSuggested: true,
+          message: 'Janela do Google fechada. Você pode tentar de novo ou preencher abaixo em 10 segundos.',
+        };
+      }
+      if (
+        code === 'auth/unauthorized-domain' ||
+        code === 'auth/operation-not-allowed' ||
+        code === 'auth/web-storage-unsupported' ||
+        rawMsg.includes('disallowed_useragent') ||
+        rawMsg.includes('webview')
+      ) {
+        return {
+          success: false,
+          fallbackSuggested: true,
+          message: 'Este navegador não suporta login pelo Google. Preencha seus dados abaixo rapidamente!',
+        };
+      }
+
+      return {
+        success: false,
+        fallbackSuggested: true,
+        message: 'Não foi possível entrar com o Google agora. Faça seu cadastro rápido logo abaixo!',
+      };
+    }
+  }, []);
+
+  // LOGIN com Telefone, Nome, E-mail ou CPF + Senha
   const login = useCallback(async (identifierInput: string, passwordInput: string, remember: boolean = true) => {
     const cleanIdent = (identifierInput || '').trim();
     if (!cleanIdent || cleanIdent.length < 2) {
@@ -229,12 +504,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                   const uPhone = (parsed.phone || '').replace(/\D/g, '');
                   const uCpf = (parsed.cpf || '').replace(/\D/g, '');
                   const uName = (parsed.name || '').trim().toLowerCase();
+                  const uEmail = (parsed.email || '').trim().toLowerCase();
 
-                  const phoneMatches = cleanDigits.length >= 8 && (uPhone.includes(cleanDigits) || cleanDigits.includes(uPhone));
+                  const phoneMatches = cleanDigits.length >= 8 && uPhone.length >= 8 && (uPhone.includes(cleanDigits) || cleanDigits.includes(uPhone));
                   const cpfMatches = cleanDigits.length >= 10 && uCpf === cleanDigits;
-                  const nameMatches = nameSearch.length >= 3 && (uName === nameSearch || uName.includes(nameSearch) || nameSearch.includes(uName));
+                  const emailMatches = nameSearch.includes('@') && uEmail === nameSearch;
+                  const nameMatches = nameSearch.length >= 3 && uName.length >= 3 && (uName === nameSearch || uName.includes(nameSearch) || nameSearch.includes(uName));
 
-                  if (phoneMatches || cpfMatches || nameMatches) {
+                  if (phoneMatches || cpfMatches || emailMatches || nameMatches) {
                     localMatchedUser = parsed;
                     break;
                   }
@@ -250,6 +527,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
 
       if (localMatchedUser) {
+        if (localMatchedUser.authProvider === 'google' && !localMatchedUser.passwordHash) {
+          return {
+            success: false,
+            message: 'Esta conta usa acesso pelo Google. Clique em "Continuar com Google" acima para entrar!',
+          };
+        }
+
         const isPassValid = await verifyPassword(passwordInput, localMatchedUser.passwordHash);
         if (!isPassValid) {
           return { success: false, message: 'Senha incorreta. Confira a senha digitada.' };
@@ -260,7 +544,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           updatedAt: new Date().toISOString(),
         };
 
-        const uKey = updatedUser.cpf?.replace(/\D/g, '') || updatedUser.id || (updatedUser.phone ? `tel_${updatedUser.phone.replace(/\D/g, '')}` : '');
+        const uKey = resolveUserKey(updatedUser);
         if (uKey) {
           try {
             setDoc(doc(db, 'users', uKey), updatedUser, { merge: true }).catch(() => null);
@@ -274,6 +558,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           body: JSON.stringify({ user: updatedUser }),
         }).catch(() => null);
 
+        sessionStorage.removeItem('futurobet_logged_out');
         setAccount(updatedUser);
         if (remember) {
           localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(updatedUser));
@@ -295,6 +580,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             cpf: data.user.cpf || '',
             name: data.user.name || 'Jogador FuturoBet',
             phone: data.user.phone || '',
+            email: data.user.email || '',
+            googleUid: data.user.googleUid || '',
+            photoURL: data.user.photoURL || '',
+            authProvider: data.user.authProvider || 'manual',
             passwordHash: data.user.passwordHash || passwordInput,
             balance: typeof data.user.balance === 'number' ? (data.user.balance === 50 ? 0.00 : data.user.balance) : 0.00,
             balanceBonus: data.user.balanceBonus || 0.00,
@@ -304,13 +593,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             referralCode: data.user.referralCode,
           };
 
-          const uKey = serverUser.cpf?.replace(/\D/g, '') || serverUser.id || (serverUser.phone ? `tel_${serverUser.phone.replace(/\D/g, '')}` : '');
+          const uKey = resolveUserKey(serverUser);
           if (uKey) {
             localStorage.setItem(`futurobet_user_${uKey}`, JSON.stringify(serverUser));
           }
           if (remember) {
             localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(serverUser));
           }
+          sessionStorage.removeItem('futurobet_logged_out');
           localStorage.setItem('fb_presell_dismissed', 'true');
           sessionStorage.setItem('fb_presell_dismissed', 'true');
           setAccount(serverUser);
@@ -330,12 +620,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           const matchedSnap = (docDirect && docDirect.exists()) ? docDirect : (docTel && docTel.exists() ? docTel : null);
 
           if (matchedSnap) {
-            const firestoreUser = matchedSnap.data() as UserAccount;
+            const firestoreUser = { id: matchedSnap.id, ...(matchedSnap.data() as UserAccount) };
+            if (firestoreUser.authProvider === 'google' && !firestoreUser.passwordHash) {
+              return {
+                success: false,
+                message: 'Esta conta usa acesso pelo Google. Clique em "Continuar com Google" acima para entrar!',
+              };
+            }
             const isPassValid = await verifyPassword(passwordInput, firestoreUser.passwordHash);
             if (!isPassValid) {
               return { success: false, message: 'Senha incorreta. Confira a senha digitada.' };
             }
 
+            sessionStorage.removeItem('futurobet_logged_out');
             setAccount(firestoreUser);
             if (remember) {
               localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(firestoreUser));
@@ -349,16 +646,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       }
 
-      return { 
-        success: false, 
-        message: 'Não encontramos uma conta com este telefone ou nome. Cadastre-se em segundos!' 
+      return {
+        success: false,
+        message: 'Não encontramos uma conta com este telefone ou nome. Cadastre-se em segundos!',
       };
     } catch (err: any) {
       return { success: false, message: err?.message || 'Erro ao realizar login. Tente novamente.' };
     }
   }, []);
 
-  // CADASTRO DE NOVO JOGADOR (Simples e Prático para idosos: Nome, Celular e Senha)
+  // CADASTRO DE NOVO JOGADOR (Nome, Celular e Senha)
   const register = useCallback(async (data: {
     name: string;
     phone: string;
@@ -393,8 +690,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       cpf: cleanCpf,
       name: data.name.trim(),
       phone: data.phone.trim(),
+      authProvider: 'manual',
       passwordHash: hashedPassword,
-      balance: 0.00, // Saldo inicial zerado
+      balance: 0.00,
       balanceBonus: 0.00,
       termsAccepted: true,
       createdAt: new Date().toISOString(),
@@ -403,7 +701,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     try {
-      // Salva no Firestore
       const userDocRef = doc(db, 'users', userKey);
       try {
         await setDoc(userDocRef, newUser, { merge: true });
@@ -411,21 +708,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         console.warn('Erro ao salvar no Firestore (usando fallback offline):', err);
       }
 
-      // Salva no backend
       fetch('/api/users/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ user: newUser }),
       }).catch(() => null);
 
-      // Salva em cache do aparelho
+      sessionStorage.removeItem('futurobet_logged_out');
       localStorage.setItem(`futurobet_user_${userKey}`, JSON.stringify(newUser));
       localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(newUser));
       localStorage.setItem('fb_presell_dismissed', 'true');
       sessionStorage.setItem('fb_presell_dismissed', 'true');
       setAccount(newUser);
 
-      // Dispara evento no Meta Pixel
       if (typeof window !== 'undefined' && (window as any).fbq) {
         (window as any).fbq('track', 'CompleteRegistration', {
           content_name: 'Cadastro FuturoBet',
@@ -450,21 +745,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: false, message: 'Nenhum jogador conectado.' };
     }
 
+    const primaryKey = resolveUserKey(account) || cleanCpf;
     const updated: UserAccount = {
       ...account,
+      id: primaryKey,
       cpf: cleanCpf,
       updatedAt: new Date().toISOString(),
     };
 
     setAccount(updated);
     localStorage.setItem(STORAGE_SESSION_KEY, JSON.stringify(updated));
-    localStorage.setItem(`futurobet_user_${cleanCpf}`, JSON.stringify(updated));
+    localStorage.setItem(`futurobet_user_${primaryKey}`, JSON.stringify(updated));
 
     try {
-      await setDoc(doc(db, 'users', cleanCpf), updated, { merge: true });
-      if (account.id && account.id !== cleanCpf) {
-        await setDoc(doc(db, 'users', account.id), updated, { merge: true }).catch(() => null);
-      }
+      await setDoc(doc(db, 'users', primaryKey), updated, { merge: true });
     } catch (e) {
       console.warn('Erro ao salvar CPF no Firestore:', e);
     }
@@ -480,17 +774,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // LOGOUT
   const logout = useCallback(() => {
+    sessionStorage.setItem('futurobet_logged_out', '1');
     localStorage.removeItem(STORAGE_SESSION_KEY);
     setAccount(null);
+    signOut(auth).catch(() => null);
   }, []);
 
   // ATUALIZAR SALDO
   const updateBalance = useCallback(async (newBalance: number) => {
     const cleanBal = parseFloat(Math.max(0, newBalance).toFixed(2));
-    setAccount(prev => prev ? { ...prev, balance: cleanBal } : null);
+    setAccount((prev) => (prev ? { ...prev, balance: cleanBal } : null));
 
     if (account) {
-      const uKey = (account.cpf ? account.cpf.replace(/\D/g, '') : '') || account.id || (account.phone ? `tel_${account.phone.replace(/\D/g, '')}` : '');
+      const uKey = resolveUserKey(account);
       if (uKey) {
         const userDocRef = doc(db, 'users', uKey);
         try {
@@ -498,7 +794,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             balance: cleanBal,
             updatedAt: new Date().toISOString(),
           });
-        } catch (err) {
+        } catch {
           // Fallback local
         }
 
@@ -511,9 +807,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // REGISTRAR DATA DA ROLETA DIÁRIA
   const setLastSpinDate = useCallback(async (dateStr: string) => {
-    setAccount(prev => prev ? { ...prev, lastDailySpin: dateStr } : null);
+    setAccount((prev) => (prev ? { ...prev, lastDailySpin: dateStr } : null));
     if (account) {
-      const uKey = (account.cpf ? account.cpf.replace(/\D/g, '') : '') || account.id || (account.phone ? `tel_${account.phone.replace(/\D/g, '')}` : '');
+      const uKey = resolveUserKey(account);
       if (uKey) {
         const userDocRef = doc(db, 'users', uKey);
         try {
@@ -521,7 +817,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             lastDailySpin: dateStr,
             updatedAt: new Date().toISOString(),
           });
-        } catch (err) {
+        } catch {
           // Fallback local
         }
       }
@@ -535,6 +831,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoggedIn: !!account,
         isLoading,
         login,
+        loginWithGoogle,
         register,
         updateUserCpf,
         logout,
