@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Header from './components/Header';
+import DesktopSidebar from './components/DesktopSidebar';
 import BannerCarousel from './components/BannerCarousel';
 import RoletaBanner from './components/RoletaBanner';
 import LiveWinnersBar from './components/LiveWinnersBar';
@@ -355,11 +356,15 @@ function FuturoBetContent() {
   // Filter games based on category tab & search query
   const filteredGames = useMemo(() => {
     return GAMES_CATALOG.filter((game) => {
-      const matchesSearch = game.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                            game.provider.toLowerCase().includes(searchQuery.toLowerCase());
-      
+      const matchesSearch =
+        game.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        game.provider.toLowerCase().includes(searchQuery.toLowerCase());
+
       if (selectedCategory === 'Todos') return matchesSearch;
       if (selectedCategory === 'Novos') return matchesSearch && game.badge === 'NOVO';
+      if (selectedCategory === 'Mines') return matchesSearch && (game.category === 'Mines' || game.id === 'aviator');
+      if (selectedCategory === 'Ao Vivo') return matchesSearch && (game.category === 'Ao Vivo' || game.category === 'Popular' || game.badge === 'HOT');
+      if (selectedCategory === 'Bônus') return matchesSearch && (game.badge === 'HOT' || game.badge === 'TURBO');
       return matchesSearch && game.category === selectedCategory;
     });
   }, [selectedCategory, searchQuery]);
@@ -499,118 +504,170 @@ function FuturoBetContent() {
   }
 
   return (
-    <div className="w-full min-h-screen min-h-[100dvh] bg-[#03070e] text-slate-100 flex justify-center items-start font-sans antialiased selection:bg-amber-400 selection:text-black overflow-x-hidden">
-      
-      {/* Mobile Frame Container for FuturoBet - Locked to Mobile Viewport */}
-      <div className="w-full max-w-md min-h-screen min-h-[100dvh] bg-[#060a14] flex flex-col justify-between relative shadow-[0_0_50px_rgba(0,0,0,0.8)] sm:border-x border-[#131d33] overflow-x-hidden">
-        
-        {/* Main Content Area (pb-20 garante que os jogos nunca fiquem escondidos atrás da barra fixa) */}
-        <div className="w-full flex-1 flex flex-col pb-20">
-          
-          {/* TOP HEADER BAR - Sempre no topo fixo */}
-          <Header
-            balance={balance}
-            isLoggedIn={isLoggedIn}
-            userName={account?.name}
-            onOpenLogin={() => {
-              setAuthModalMode('login');
-              setAuthActionName(undefined);
-              setIsAuthModalOpen(true);
-            }}
-            onOpenRegister={() => {
-              setAuthModalMode('register');
-              setAuthActionName(undefined);
-              setIsAuthModalOpen(true);
-            }}
-            onOpenProfile={() => setIsProfileOpen(true)}
-            onLogout={logout}
-            onOpenDeposit={handleOpenDeposit}
-            onOpenWithdraw={handleOpenWithdraw}
-            onOpenWheel={handleOpenWheel}
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            currentTab={currentTab}
-          />
+    <div className="w-full min-h-screen min-h-[100dvh] bg-[#060a14] text-slate-100 flex flex-col font-sans antialiased selection:bg-amber-400 selection:text-black overflow-x-hidden">
+
+      {/* TOP HEADER BAR - Full width sticky across mobile and desktop */}
+      <Header
+        balance={balance}
+        isLoggedIn={isLoggedIn}
+        userName={account?.name}
+        onOpenLogin={() => {
+          setAuthModalMode('login');
+          setAuthActionName(undefined);
+          setIsAuthModalOpen(true);
+        }}
+        onOpenRegister={() => {
+          setAuthModalMode('register');
+          setAuthActionName(undefined);
+          setIsAuthModalOpen(true);
+        }}
+        onOpenProfile={() => setIsProfileOpen(true)}
+        onLogout={logout}
+        onOpenDeposit={handleOpenDeposit}
+        onOpenWithdraw={handleOpenWithdraw}
+        onOpenWheel={handleOpenWheel}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        currentTab={currentTab}
+        onTabChange={handleTabChange}
+      />
+
+      {/* Responsive Workspace Shell: Desktop Sidebar + Fluid Main Content */}
+      <div className="w-full max-w-[1600px] mx-auto flex-1 flex items-start relative">
+
+        {/* Left Desktop Sidebar (visible on lg+) */}
+        <DesktopSidebar
+          currentTab={currentTab}
+          selectedCategory={selectedCategory}
+          onTabChange={handleTabChange}
+          onSelectCategory={(cat) => setSelectedCategory(cat)}
+          onOpenDeposit={handleOpenDeposit}
+          onOpenWithdraw={handleOpenWithdraw}
+          onOpenWheel={handleOpenWheel}
+        />
+
+        {/* Main Content Viewport */}
+        <div className="flex-1 min-w-0 w-full flex flex-col pb-20 lg:pb-10">
 
           {/* TAB 1: CASSINO SCREEN */}
           {currentTab === 'cassino' && (
             <div className="w-full flex flex-col animate-in fade-in duration-300">
-              
-              {/* Hero Banner Carousel */}
-              <BannerCarousel
-                onSelectGame={handleSelectGame}
-                onOpenDeposit={handleOpenDeposit}
-              />
 
-              {/* Ticker Dinâmico de Ganhadores Recentes com Efeito de Brilho */}
+              {/* Hero Split Row: Full-width Carousel + Roleta VIP Side Card on Desktop */}
+              <div className="w-full lg:px-6 lg:pt-5 lg:grid lg:grid-cols-12 lg:gap-4 lg:items-stretch">
+                <div className="lg:col-span-8">
+                  <BannerCarousel
+                    onSelectGame={handleSelectGame}
+                    onOpenDeposit={handleOpenDeposit}
+                  />
+                </div>
+                <div className="lg:col-span-4">
+                  <RoletaBanner onOpenWheel={handleOpenWheel} />
+                </div>
+              </div>
+
+              {/* Ticker Dinâmico de Saques Recentes */}
               <LiveWinnersBar />
 
-              {/* 🎡 DAILY ROLETA PROMINENT BANNER */}
-              <RoletaBanner onOpenWheel={handleOpenWheel} />
-
-              {/* Category Pills Nav */}
+              {/* Category Filter Nav + Desktop Search */}
               <CategoryNav
                 selectedCategory={selectedCategory}
-                onSelectCategory={(cat) => setSelectedCategory(cat)}
+                onSelectCategory={(cat) => {
+                  if (cat === 'Bônus') {
+                    handleTabChange('promocoes');
+                  } else {
+                    setSelectedCategory(cat);
+                  }
+                }}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
               />
 
               {/* Popular Games Section */}
-              <div className="w-full px-3 pt-3.5 pb-20">
-                <div className="flex items-center justify-between mb-2.5">
-                  <div className="flex items-center gap-1.5">
-                    <Flame className="w-4 h-4 text-amber-400 fill-amber-400" />
-                    <h3 className="text-xs font-black text-white uppercase tracking-wider">
+              <div className="w-full px-3 lg:px-6 pt-3.5 lg:pt-5 pb-12 lg:pb-6">
+                <div className="flex items-center justify-between mb-2.5 lg:mb-4">
+                  <div className="flex items-center gap-2">
+                    <Flame className="w-4 h-4 lg:w-5 lg:h-5 text-amber-400 fill-amber-400" />
+                    <h3 className="text-xs lg:text-base font-black text-white uppercase tracking-wider">
                       Jogos em Destaque
                     </h3>
                   </div>
-                  <span className="text-[10px] font-bold text-amber-400 bg-amber-400/10 border border-amber-400/30 px-2 py-0.5 rounded-full">
+                  <span className="text-[11px] lg:text-xs font-bold text-amber-400 tabular-nums">
                     {filteredGames.length} Jogos
                   </span>
                 </div>
 
-                {/* Game Cards Grid - Rows 1 & 2 (First 6 Games) */}
-                <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
-                  {filteredGames.slice(0, 6).map((game) => (
-                    <GameCard key={game.id} game={game} onSelect={handleSelectGame} />
-                  ))}
-                </div>
-
-                {/* Rotating Middle Banner (Bonus & Traditional Games) */}
-                <MiddleBannerCarousel onOpenDeposit={handleOpenDeposit} />
-
-                {/* Game Cards Grid - Row 3+ (Remaining Games) */}
-                {filteredGames.length > 6 && (
-                  <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
-                    {filteredGames.slice(6).map((game) => (
-                      <GameCard key={game.id} game={game} onSelect={handleSelectGame} />
-                    ))}
+                {filteredGames.length === 0 ? (
+                  <div className="bg-[#0b1220] border border-[#1b2844] rounded-2xl p-8 text-center space-y-3 my-4">
+                    <p className="text-sm font-bold text-slate-200">
+                      Nenhum jogo encontrado para "{searchQuery || selectedCategory}".
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setSelectedCategory('Todos');
+                      }}
+                      className="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-black font-black text-xs rounded-xl cursor-pointer transition"
+                    >
+                      Mostrar Todos os Jogos
+                    </button>
                   </div>
+                ) : (
+                  <>
+                    {/* Game Cards Grid - Top Featured Row */}
+                    <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-3 lg:gap-4">
+                      {filteredGames.slice(0, 6).map((game) => (
+                        <GameCard key={game.id} game={game} onSelect={handleSelectGame} />
+                      ))}
+                    </div>
+
+                    {/* Rotating Middle Banner (Bonus & Traditional Games) */}
+                    <MiddleBannerCarousel onOpenDeposit={handleOpenDeposit} />
+
+                    {/* Game Cards Grid - Remaining Games */}
+                    {filteredGames.length > 6 && (
+                      <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-3 lg:gap-4">
+                        {filteredGames.slice(6).map((game) => (
+                          <GameCard key={game.id} game={game} onSelect={handleSelectGame} />
+                        ))}
+                      </div>
+                    )}
+                  </>
                 )}
 
                 {/* Institutional Casino Footer & Compliance */}
-                <div className="mt-6 pt-5 border-t border-[#131d33] px-2 text-center text-slate-400 space-y-3">
-                  <div className="flex items-center justify-center gap-3 text-[10px] font-bold text-slate-300">
-                    <span className="px-2 py-1 bg-[#0b1220] border border-[#1b2844] rounded-md flex items-center gap-1">
-                      <ShieldCheck className="w-3 h-3 text-emerald-400" /> PIX Instantâneo
-                    </span>
-                    <span className="px-2 py-1 bg-[#0b1220] border border-[#1b2844] rounded-md flex items-center gap-1">
-                      <Zap className="w-3 h-3 text-amber-400" /> SSL 256-Bit
-                    </span>
-                    <span className="px-2 py-1 bg-[#0b1220] border border-[#1b2844] rounded-md font-mono text-rose-400">
-                      +18 Anos
-                    </span>
-                  </div>
+                <footer className="mt-8 lg:mt-12 pt-6 border-t border-[#131d33] px-2 text-center lg:text-left text-slate-400">
+                  <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-center lg:justify-start font-black text-base tracking-tighter uppercase">
+                        <span className="text-white">FUTURO</span>
+                        <span className="text-amber-400 ml-0.5">BET</span>
+                      </div>
+                      <p className="text-[10px] lg:text-xs text-slate-500 leading-relaxed max-w-md mx-auto lg:mx-0">
+                        FuturoBet é operado sob licença internacional de entretenimento e jogos digitais. Jogue com responsabilidade. Proibido para menores de 18 anos.
+                      </p>
+                    </div>
 
-                  <p className="text-[9px] text-slate-500 leading-relaxed max-w-xs mx-auto">
-                    FuturoBet é operado sob licença internacional de entretenimento e jogos digitais. Jogue com responsabilidade. Proibido para menores de 18 anos.
-                  </p>
-                </div>
+                    <div className="flex flex-wrap items-center justify-center lg:justify-end gap-2.5 text-[10px] lg:text-xs font-bold text-slate-300">
+                      <span className="px-2.5 py-1.5 bg-[#0b1220] border border-[#1b2844] rounded-lg flex items-center gap-1.5">
+                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> PIX Instantâneo
+                      </span>
+                      <span className="px-2.5 py-1.5 bg-[#0b1220] border border-[#1b2844] rounded-lg flex items-center gap-1.5">
+                        <Zap className="w-3.5 h-3.5 text-amber-400" /> SSL 256-Bit
+                      </span>
+                      <span className="px-2.5 py-1.5 bg-[#0b1220] border border-[#1b2844] rounded-lg font-mono text-rose-400">
+                        +18 Anos
+                      </span>
+                    </div>
+                  </div>
+                </footer>
               </div>
 
             </div>
           )}
 
-          {/* TAB 2: FUTEBOL / APOSTAS ESPORTIVAS (BETANO & SOFASCORE STYLE) */}
+          {/* TAB 2: FUTEBOL / APOSTAS ESPORTIVAS */}
           {currentTab === 'futebol' && (
             <SportsBetting
               balance={balance}
@@ -640,7 +697,7 @@ function FuturoBetContent() {
 
         </div>
 
-        {/* FIXED BOTTOM NAVIGATION (Sempre visível e acessível no rodapé) */}
+        {/* FIXED BOTTOM NAVIGATION (Mobile only - hidden on lg+) */}
         <BottomNav
           currentTab={currentTab}
           onTabChange={handleTabChange}

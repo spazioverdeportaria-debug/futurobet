@@ -64,8 +64,9 @@ export default function PromotionsSection({
   };
 
   return (
-    <div className="w-full max-w-md mx-auto px-3.5 pt-2 pb-24 space-y-3.5 select-none animate-in fade-in duration-200">
+    <div className="w-full max-w-md lg:max-w-5xl mx-auto px-3.5 lg:px-6 pt-2 lg:pt-6 pb-24 lg:pb-12 grid grid-cols-1 lg:grid-cols-12 gap-3.5 lg:gap-5 items-start select-none animate-in fade-in duration-200">
       
+      <div className="lg:col-span-6 space-y-3.5 lg:space-y-4">
       {/* 🌟 1. BANNER PRINCIPAL FUTUROBET LUXURY GOLD CARD */}
       <div className="relative rounded-3xl overflow-hidden bg-gradient-to-b from-[#161f33] via-[#0d1527] to-[#080d19] p-5 text-center shadow-[0_12px_35px_rgba(0,0,0,0.8)] border-2 border-amber-400/40">
         
@@ -131,7 +132,9 @@ export default function PromotionsSection({
           <span>{copied ? 'Copiado!' : 'Copiar'}</span>
         </button>
       </div>
+      </div>
 
+      <div className="lg:col-span-6 space-y-3.5 lg:space-y-4">
       {/* 📋 3. "COMO FUNCIONA?" (DESIGN ESCURO ELEGANTE) */}
       <div className="rounded-2xl bg-[#0b1322] border border-slate-800 p-4 space-y-3 shadow-[0_8px_25px_rgba(0,0,0,0.5)]">
         <h3 className="text-center text-xs font-black text-white uppercase tracking-wider flex items-center justify-center gap-2">
@@ -253,6 +256,7 @@ export default function PromotionsSection({
             <span className="text-[10px] font-bold text-slate-300">Mais</span>
           </button>
         </div>
+      </div>
       </div>
 
     </div>

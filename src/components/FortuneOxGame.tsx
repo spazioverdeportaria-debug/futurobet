@@ -256,7 +256,7 @@ export default function FortuneOxGame({
   };
 
   return (
-    <div className="w-full h-full h-[100dvh] max-w-md mx-auto bg-black flex flex-col items-center justify-between overflow-hidden select-none font-sans relative">
+    <div className="w-full h-full h-[100dvh] max-w-md lg:max-w-5xl lg:h-[calc(100dvh-2rem)] lg:my-auto lg:rounded-3xl lg:border lg:border-amber-500/35 lg:shadow-[0_0_80px_rgba(245,158,11,0.18)] mx-auto bg-black flex flex-col items-center justify-between overflow-hidden select-none font-sans relative">
       
       {/* Botão invisível para resetar o foco da janela e capturar todos os giros */}
       <button 

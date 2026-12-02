@@ -20,7 +20,7 @@ export default function FloatingBonusPrompt({
   };
 
   return (
-    <div className="fixed bottom-16 sm:bottom-20 left-1/2 -translate-x-1/2 w-full max-w-[calc(100%-1rem)] sm:max-w-[480px] px-1 z-40 animate-in slide-in-from-bottom-3 fade-in duration-200 pointer-events-auto">
+    <div className="fixed bottom-16 sm:bottom-20 lg:bottom-5 left-1/2 -translate-x-1/2 lg:left-auto lg:translate-x-0 lg:right-6 w-full max-w-[calc(100%-1rem)] sm:max-w-[480px] lg:max-w-[400px] px-1 lg:px-0 z-40 animate-in slide-in-from-bottom-3 fade-in duration-200 pointer-events-auto">
       <div
         onClick={onClaim}
         className="relative overflow-hidden rounded-xl sm:rounded-2xl bg-[#090e1a]/95 backdrop-blur-xl border border-amber-400/80 hover:border-amber-300 px-2.5 py-2 sm:px-3.5 sm:py-2.5 shadow-[0_10px_35px_rgba(0,0,0,0.9),0_0_20px_rgba(245,158,11,0.3)] cursor-pointer transition-all duration-200 group active:scale-[0.99]"

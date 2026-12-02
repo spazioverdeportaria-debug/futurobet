@@ -56,9 +56,9 @@ export default function MiddleBannerCarousel({ onOpenDeposit }: MiddleBannerCaro
   };
 
   return (
-    <div className="w-full my-3 px-3 select-none">
+    <div className="w-full my-3 lg:my-6 px-3 lg:px-0 select-none">
       {/* Modern Casino Middle Banner Container with Dynamic Sheen */}
-      <div className="relative w-full aspect-[2.4/1] sm:aspect-[2.8/1] min-h-[135px] max-h-[155px] rounded-xl overflow-hidden border border-[#1e2c47] hover:border-amber-400/80 bg-[#080e1a] shadow-md group cursor-pointer" onClick={onOpenDeposit}>
+      <div className="relative w-full aspect-[2.4/1] sm:aspect-[2.8/1] lg:aspect-auto min-h-[135px] max-h-[155px] lg:min-h-[180px] lg:max-h-[200px] rounded-xl lg:rounded-2xl overflow-hidden border border-[#1e2c47] hover:border-amber-400/80 bg-[#080e1a] shadow-md group cursor-pointer" onClick={onOpenDeposit}>
         
         {/* Dynamic Sheen Sweep */}
         <div className="absolute inset-y-0 w-28 bg-gradient-to-r from-transparent via-amber-300/20 to-transparent pointer-events-none z-30 animate-light-sweep" />
@@ -87,22 +87,22 @@ export default function MiddleBannerCarousel({ onOpenDeposit }: MiddleBannerCaro
               <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-transparent to-transparent z-10" />
 
               {/* Top Tag Badge */}
-              <div className="absolute top-2 left-2.5 z-20">
-                <span className="text-[8.5px] font-black uppercase text-black bg-amber-400 px-2 py-0.5 rounded-md flex items-center gap-1 tracking-tight">
+              <div className="absolute top-2 left-2.5 lg:top-4 lg:left-5 z-20">
+                <span className="text-[8.5px] lg:text-[10px] font-black uppercase text-black bg-amber-400 px-2 py-0.5 lg:px-3 lg:py-1 rounded-md flex items-center gap-1 tracking-tight">
                   <Icon className="w-2.5 h-2.5 fill-black stroke-black" />
                   {slide.tag}
                 </span>
               </div>
 
               {/* Bottom Text & Button Bar */}
-              <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 flex items-end justify-between gap-2">
+              <div className="absolute bottom-2.5 left-2.5 right-2.5 lg:bottom-5 lg:left-5 lg:right-5 z-20 flex items-end justify-between gap-2 lg:gap-4">
                 
                 {/* Text Area */}
                 <div className="flex-1 min-w-0 pr-1">
-                  <h3 className="text-xs sm:text-sm font-black text-white uppercase font-sans tracking-wide leading-tight truncate">
+                  <h3 className="text-xs sm:text-sm lg:text-lg font-black text-white uppercase font-sans tracking-wide leading-tight truncate">
                     {slide.title}
                   </h3>
-                  <p className="text-[10px] sm:text-xs text-slate-300 font-bold drop-shadow truncate mt-0.5">
+                  <p className="text-[10px] sm:text-xs lg:text-sm text-slate-300 font-bold drop-shadow truncate mt-0.5 lg:mt-1">
                     {slide.subtitle}
                   </p>
                 </div>
@@ -113,9 +113,9 @@ export default function MiddleBannerCarousel({ onOpenDeposit }: MiddleBannerCaro
                     e.stopPropagation();
                     onOpenDeposit();
                   }}
-                  className="bg-amber-400 hover:bg-amber-300 text-black font-black text-[10px] sm:text-xs px-3 py-1.5 rounded-lg shadow-md hover:scale-105 active:scale-95 transition-all uppercase tracking-wider flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+                  className="bg-amber-400 hover:bg-amber-300 text-black font-black text-[10px] sm:text-xs lg:text-sm px-3 py-1.5 lg:px-5 lg:py-2.5 rounded-lg lg:rounded-xl shadow-md hover:scale-105 active:scale-95 transition-all uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
                 >
-                  <Zap className="w-3 h-3 fill-black stroke-black" />
+                  <Zap className="w-3 h-3 lg:w-4 lg:h-4 fill-black stroke-black" />
                   <span>{slide.buttonText}</span>
                 </button>
 

@@ -15,9 +15,9 @@ export default function LiveWinnersBar() {
   const winner = LIVE_WINNERS[winnerIndex];
 
   return (
-    <div className="w-full px-3 pt-1 select-none">
+    <div className="w-full px-3 lg:px-6 pt-1 lg:pt-3 select-none">
       {/* Carrossel discreto e compacto de saques aprovados */}
-      <div className="relative bg-[#0b101c]/90 border border-emerald-500/25 rounded-full py-1 px-3 flex items-center justify-between text-[11px] overflow-hidden shadow-sm">
+      <div className="relative bg-[#0b101c]/90 border border-emerald-500/25 rounded-full py-1 lg:py-1.5 px-3 lg:px-4 flex items-center justify-between text-[11px] overflow-hidden shadow-sm">
         
         {/* Subtle light sweep */}
         <div className="absolute inset-y-0 w-20 bg-gradient-to-r from-transparent via-emerald-300/10 to-transparent pointer-events-none z-10 animate-light-sweep" />

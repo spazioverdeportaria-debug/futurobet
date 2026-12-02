@@ -747,7 +747,7 @@ export default function SportsBetting({
       
       {/* 🚀 TOPO FIXO ESTILO BETMGM / BET365 */}
       <div className="w-full bg-[#08101d] border-b border-[#142236] sticky top-0 z-30 shadow-md">
-        <div className="max-w-4xl mx-auto flex flex-col">
+        <div className="max-w-6xl mx-auto flex flex-col">
           
           {/* 1. BARRA DE ESPORTES HORIZONTAL */}
           <div className="flex items-center gap-1 overflow-x-auto no-scrollbar px-2 py-1.5 border-b border-[#142236]/80 bg-[#060c17]">
@@ -1018,7 +1018,7 @@ export default function SportsBetting({
       {/* VIEW 1: MEUS BILHETES / MINHAS APOSTAS REALIZADAS */}
       {/* ========================================================================= */}
       {activeMainView === 'MY_BETS' && (
-        <div className="w-full px-3 pt-3 max-w-4xl mx-auto space-y-3 animate-in fade-in duration-150">
+        <div className="w-full px-3 lg:px-6 pt-3 lg:pt-5 max-w-6xl mx-auto space-y-3 animate-in fade-in duration-150">
           
           {/* Sub-filtro: Todas, Abertas, Finalizadas */}
           <div className="flex items-center justify-between bg-[#08101d] p-1.5 rounded-xl border border-[#17243b] gap-2">
@@ -1086,7 +1086,7 @@ export default function SportsBetting({
             }
 
             return (
-              <div className="space-y-2.5">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3">
                 {filteredBets.map((bet) => {
                   const isOpen = bet.status === 'OPEN';
                   const isProcessing = bet.status === 'PROCESSING_PAYOUT';
@@ -1217,13 +1217,13 @@ export default function SportsBetting({
       {/* VIEW 2: EXPLORAR JOGOS & ODDS (TABELA COMPACTA ESTILO BET365 / BETANO) */}
       {/* ========================================================================= */}
       {activeMainView === 'MATCHES' && (
-        <div className="w-full max-w-4xl mx-auto space-y-2 pt-1">
+        <div className="w-full max-w-6xl mx-auto space-y-2 lg:space-y-4 pt-1 lg:pt-4 lg:px-6">
           
           {/* 🌟 BANNER PROMOCIONAL DE ESPORTES: BÔNUS 50% NO 1º PALPITE */}
-          <div className="px-2.5 sm:px-3 pt-1 select-none">
+          <div className="px-2.5 sm:px-3 lg:px-0 pt-1 select-none">
             <div 
               onClick={() => onOpenDeposit()}
-              className="relative w-full aspect-[16/9] rounded-2xl overflow-hidden border border-[#1e3050]/80 hover:border-amber-400/80 bg-[#08101d] shadow-[0_4px_25px_rgba(0,0,0,0.85)] group cursor-pointer transition-all duration-300 active:scale-[0.99]"
+              className="relative w-full aspect-[16/9] lg:aspect-auto lg:h-[220px] xl:h-[250px] rounded-2xl overflow-hidden border border-[#1e3050]/80 hover:border-amber-400/80 bg-[#08101d] shadow-[0_4px_25px_rgba(0,0,0,0.85)] group cursor-pointer transition-all duration-300 active:scale-[0.99]"
               title="Clique para resgatar o bônus de 50% no depósito"
             >
               <picture className="w-full h-full block">
@@ -1316,7 +1316,7 @@ export default function SportsBetting({
 
                     {/* LISTA DE CONFRONTOS EM CARDS DE ALTA CONVERSÃO (PADRÃO BETMGM) */}
                     {!isCollapsed && (
-                      <div className="p-2 sm:p-3 space-y-2.5 bg-[#050b14]">
+                      <div className="p-2 sm:p-3 grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3 bg-[#050b14]">
                         {leagueMatches.map((m) => {
                           const isFav = favoriteMatchIds.includes(m.id);
                           const totalMarketsCount = 48;
@@ -1519,7 +1519,7 @@ export default function SportsBetting({
 
       {/* 🎫 BARRA FLUTUANTE DO CUPOM DE APOSTAS */}
       {selectedBets.length > 0 && (
-        <div className="fixed bottom-14 inset-x-3 sm:inset-x-auto sm:right-6 max-w-md z-40 animate-in slide-in-from-bottom-3 duration-200">
+        <div className="fixed bottom-16 lg:bottom-6 inset-x-3 sm:inset-x-auto sm:right-6 w-auto sm:w-80 z-40 animate-in slide-in-from-bottom-3 duration-200">
           <div 
             onClick={() => setIsCouponOpen(true)}
             className="w-full bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 text-black px-3.5 py-2.5 rounded-2xl shadow-[0_0_25px_rgba(245,158,11,0.5)] flex items-center justify-between cursor-pointer hover:brightness-105 active:scale-98 transition border border-white/60"
@@ -1546,8 +1546,8 @@ export default function SportsBetting({
 
       {/* 📋 MODAL CUPOM DE APOSTAS EXPANDIDO */}
       {isCouponOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end justify-center p-0 animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-[#09111e] border-t-2 border-amber-400 rounded-t-3xl p-4 space-y-3 max-h-[85vh] overflow-y-auto shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+          <div className="w-full max-w-md bg-[#09111e] border-t-2 sm:border-2 border-amber-400 rounded-t-3xl sm:rounded-3xl p-4 sm:p-5 space-y-3 max-h-[85vh] overflow-y-auto shadow-2xl">
             
             <div className="flex items-center justify-between pb-2 border-b border-[#17243b]">
               <div className="flex items-center gap-2">

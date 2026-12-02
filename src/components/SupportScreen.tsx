@@ -205,7 +205,7 @@ export default function SupportScreen({ onOpenDeposit }: SupportScreenProps) {
   };
 
   return (
-    <div className="w-full max-w-2xl mx-auto px-3.5 pt-1 pb-24 flex flex-col font-sans">
+    <div className="w-full max-w-2xl lg:max-w-4xl mx-auto px-3.5 lg:px-6 pt-1 lg:pt-5 pb-24 lg:pb-10 flex flex-col font-sans">
       
       {/* 👤 CABEÇALHO COM AVATAR DA ANA */}
       <div className="flex items-center justify-between py-2.5 px-1 border-b border-slate-800/80 mb-2">
@@ -253,7 +253,7 @@ export default function SupportScreen({ onOpenDeposit }: SupportScreenProps) {
       {/* 💬 ÁREA DE CONVERSA COM CONTAINER COM ROLAGEM DEDICADA */}
       <div 
         ref={chatContainerRef}
-        className="space-y-4 py-2 overflow-y-auto max-h-[460px] min-h-[280px] pr-1 scrollbar-thin scrollbar-thumb-slate-800"
+        className="space-y-4 py-2 overflow-y-auto max-h-[460px] lg:max-h-[540px] min-h-[280px] lg:min-h-[380px] pr-1 scrollbar-thin scrollbar-thumb-slate-800"
       >
         {messages.map((msg) => {
           const isBot = msg.sender === 'bot';

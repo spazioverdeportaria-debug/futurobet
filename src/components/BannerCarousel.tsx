@@ -36,9 +36,9 @@ export default function BannerCarousel({ onSelectGame, onOpenDeposit }: BannerCa
   };
 
   return (
-    <div className="w-full relative px-3 pt-2 select-none">
+    <div className="w-full h-full relative px-3 pt-2 lg:px-0 lg:pt-0 select-none">
       {/* Perfectly proportioned Modern Casino Hero Banner with Gold Pulse & Light Sweep */}
-      <div className="relative w-full aspect-[2.4/1] sm:aspect-[2.8/1] min-h-[135px] max-h-[155px] rounded-xl overflow-hidden border border-amber-500/40 animate-gold-glow bg-[#080e1a] shadow-lg group cursor-pointer">
+      <div className="relative w-full aspect-[2.4/1] sm:aspect-[2.8/1] lg:aspect-auto min-h-[135px] max-h-[155px] lg:min-h-[210px] lg:max-h-none lg:h-full rounded-xl lg:rounded-2xl overflow-hidden border border-amber-500/40 animate-gold-glow bg-[#080e1a] shadow-lg group cursor-pointer">
         
         {/* Dynamic Golden Laser Sweep (efeito de feixe de luz passando) */}
         <div className="absolute inset-y-0 w-32 bg-gradient-to-r from-transparent via-amber-300/25 to-transparent pointer-events-none z-30 animate-light-sweep" />
@@ -65,22 +65,22 @@ export default function BannerCarousel({ onSelectGame, onOpenDeposit }: BannerCa
             <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-transparent to-transparent z-10" />
 
             {/* Top Badge Tag */}
-            <div className="absolute top-2 left-2.5 z-20">
-              <span className="bg-gradient-to-b from-[#fff6be] via-[#f7b700] to-[#8f5a00] border border-[#fffde0] text-black font-black text-[9px] uppercase px-2.5 py-0.5 rounded-full shadow-[0_3px_8px_rgba(0,0,0,0.8),inset_0_1px_2px_rgba(255,255,255,0.9)] flex items-center gap-1 tracking-wider">
+            <div className="absolute top-2 left-2.5 lg:top-4 lg:left-5 z-20">
+              <span className="bg-gradient-to-b from-[#fff6be] via-[#f7b700] to-[#8f5a00] border border-[#fffde0] text-black font-black text-[9px] lg:text-[10px] uppercase px-2.5 py-0.5 lg:px-3 lg:py-1 rounded-full shadow-[0_3px_8px_rgba(0,0,0,0.8),inset_0_1px_2px_rgba(255,255,255,0.9)] flex items-center gap-1 tracking-wider">
                 <Sparkles className="w-2.5 h-2.5 fill-black stroke-black animate-pulse" />
                 {b.badge}
               </span>
             </div>
 
             {/* Compact Bottom Content Overlay */}
-            <div className="absolute bottom-2.5 left-2.5 right-2.5 z-20 flex items-end justify-between gap-2">
+            <div className="absolute bottom-2.5 left-2.5 right-2.5 lg:bottom-5 lg:left-5 lg:right-5 z-20 flex items-end justify-between gap-2 lg:gap-4">
               
               {/* Concise Title & Subtitle */}
               <div className="flex-1 min-w-0 pr-1">
-                <h2 className="text-xs sm:text-sm font-black text-transparent bg-clip-text bg-gradient-to-r from-white via-amber-100 to-amber-300 drop-shadow-[0_2px_4px_rgba(0,0,0,0.98)] leading-tight uppercase font-sans tracking-wide truncate">
+                <h2 className="text-xs sm:text-sm lg:text-xl font-black text-transparent bg-clip-text bg-gradient-to-r from-white via-amber-100 to-amber-300 drop-shadow-[0_2px_4px_rgba(0,0,0,0.98)] leading-tight uppercase font-sans tracking-wide truncate">
                   {b.title}
                 </h2>
-                <p className="text-[10px] sm:text-xs text-amber-200/90 font-bold drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] truncate mt-0.5">
+                <p className="text-[10px] sm:text-xs lg:text-sm text-amber-200/90 font-bold drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] truncate mt-0.5 lg:mt-1">
                   {b.subtitle}
                 </p>
               </div>
@@ -91,9 +91,9 @@ export default function BannerCarousel({ onSelectGame, onOpenDeposit }: BannerCa
                   e.stopPropagation();
                   handleBannerAction(b);
                 }}
-                className="bg-amber-400 hover:bg-amber-300 text-black font-black text-[10px] sm:text-xs px-3 py-1.5 rounded-lg shadow-md hover:scale-105 active:scale-95 transition-all uppercase tracking-wider flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+                className="bg-amber-400 hover:bg-amber-300 text-black font-black text-[10px] sm:text-xs lg:text-sm px-3 py-1.5 lg:px-5 lg:py-2.5 rounded-lg lg:rounded-xl shadow-md hover:scale-105 active:scale-95 transition-all uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
               >
-                <Zap className="w-3 h-3 fill-black stroke-black" />
+                <Zap className="w-3 h-3 lg:w-4 lg:h-4 fill-black stroke-black" />
                 <span>{b.ctaText}</span>
               </button>
 
